@@ -1,4 +1,4 @@
-<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id" class="notranslate" translate="no">
 <head>
     <meta charset="UTF-8">
@@ -9,7 +9,7 @@
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
 
-    <!-- SheetJS (Excel & CSV Parsing) -->
+    <!-- SheetJS (Excel & CSV Parsing untuk file ringan) -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
     <!-- PDF.js (PDF Text Parsing) -->
@@ -253,7 +253,7 @@
             <p class="text-xs sm:text-sm text-slate-400 mt-1">
                 Format Didukung: <span class="text-emerald-400 font-semibold">.XLSX, .XLS, .CSV, .PDF, .JPG, .PNG</span>
             </p>
-            <p class="text-[11px] text-slate-500 mt-2">Otomatis mengenali Merek, Tipe & APM Resmi Indonesia • Mendukung Impor Massal hingga 5.000.000 File</p>
+            <p class="text-[11px] text-slate-500 mt-2">Otomatis mengenali Merek, Tipe & APM Resmi Indonesia • Mendukung File Besar (200 MB+) & Impor Massal hingga 5.000.000 File</p>
             <div class="mt-4 flex flex-wrap items-center justify-center gap-2" onclick="event.stopPropagation()">
                 <button type="button" onclick="document.getElementById('fileInput').click()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 px-3.5 py-2 rounded-xl text-xs font-bold transition-all">
                     📄 Pilih File Banyak
@@ -393,7 +393,7 @@
             <!-- Preview JSON Box -->
             <div class="space-y-2 pt-2">
                 <div class="flex justify-between items-center text-xs">
-                    <label class="text-slate-300 font-semibold font-mono">Preview Sample JSON (2 Sampel Pertama -- File Unduhan Berisi 100% Total Data):</label>
+                    <label class="text-slate-300 font-semibold font-mono">Preview Sample JSON (2 Sampel Pertama — File Unduhan Berisi 100% Total Data):</label>
                     <button onclick="salinJsonKeClipboard()" class="text-emerald-400 hover:text-emerald-300 font-mono font-semibold flex items-center gap-1">
                         <span>📋</span> Salin Preview
                     </button>
@@ -582,7 +582,9 @@
 
     <script>
         // PDF.js worker URL
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        if (typeof pdfjsLib !== 'undefined') {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
 
         // State Global Aplikasi
         let dataLama = [];
@@ -597,6 +599,20 @@
         let selectedIndices = new Set();
         let editingDataIndex = -1;
         let pendingDeletePayload = null;
+
+        // String Interning Pool untuk menghemat RAM saat menampung ratusan ribu baris di HP
+        const stringInternPool = new Map();
+        function internStr(str) {
+            if (!str) return '';
+            if (str.length > 64) return str;
+            let pooled = stringInternPool.get(str);
+            if (pooled === undefined) {
+                if (stringInternPool.size > 150000) stringInternPool.clear();
+                stringInternPool.set(str, str);
+                pooled = str;
+            }
+            return pooled;
+        }
 
         // =========================================================================
         // 🏭 KATALOG RESMI MEREK, MODEL/TIPE & APM PEMEGANG MEREK DI INDONESIA
@@ -663,71 +679,38 @@
         };
 
         const KATALOG_MODEL_APM_INDONESIA = [
-            // HONDA MOTOR (PT ASTRA HONDA MOTOR)
             { merk: 'HONDA', apm: 'PT ASTRA HONDA MOTOR', kategori: 'MOTOR', keywords: ['BEAT', 'VARIO', 'SCOOPY', 'PCX', 'ADV150', 'ADV160', 'ADV 150', 'ADV 160', 'GENIO', 'STYLO', 'SUPRA', 'REVO', 'BLADE', 'SONIC', 'CB150', 'CB 150', 'CBR', 'CRF', 'VERZA', 'MEGAPRO', 'MEGA PRO', 'TIGER', 'GL PRO', 'GLPRO', 'ASTREA', 'LEGENDA', 'KARISMA', 'SPACY', 'CS1', 'FORZA', 'MONKEY', 'CT125', 'EM1'] },
-            // HONDA MOBIL (PT HONDA PROSPECT MOTOR)
             { merk: 'HONDA', apm: 'PT HONDA PROSPECT MOTOR', kategori: 'MOBIL', keywords: ['BRIO', 'SATYA', 'JAZZ', 'HR-V', 'HRV', 'CR-V', 'CRV', 'BR-V', 'BRV', 'WR-V', 'WRV', 'MOBILIO', 'FREED', 'CIVIC', 'CITY', 'ACCORD', 'ODYSSEY', 'CR-Z', 'CRZ', 'STREAM', 'ELYSION', 'STEPWGN', 'E:N1'] },
-            // TOYOTA (PT TOYOTA ASTRA MOTOR)
             { merk: 'TOYOTA', apm: 'PT TOYOTA ASTRA MOTOR', kategori: 'MOBIL', keywords: ['AVANZA', 'VELOZ', 'INNOVA', 'ZENIX', 'KIJANG', 'FORTUNER', 'AGYA', 'CALYA', 'RUSH', 'YARIS', 'RAIZE', 'ALPHARD', 'VELLFIRE', 'VOXY', 'SIENTA', 'CAMRY', 'COROLLA', 'ALTIS', 'VIOS', 'HILUX', 'HIACE', 'DYNA', 'LAND CRUISER', 'LANDCRUISER', 'PRADO', 'C-HR', 'CHR', 'BZ4X', 'NAV1', 'ETIOS', 'SOLUNA', 'STARLET', 'LIMO', 'HARRIER'] },
-            // DAIHATSU (PT ASTRA DAIHATSU MOTOR)
             { merk: 'DAIHATSU', apm: 'PT ASTRA DAIHATSU MOTOR', kategori: 'MOBIL', keywords: ['XENIA', 'TERIOS', 'AYLA', 'SIGRA', 'GRAN MAX', 'GRAND MAX', 'GRANMAX', 'GRANDMAX', 'LUXIO', 'SIRION', 'ROCKY', 'TARUNA', 'FEROZA', 'TAFT', 'ZEBRA', 'ESPASS', 'CHARADE', 'CLASSY', 'CERIA', 'HIMAX', 'HI-MAX'] },
-            // SUZUKI MOBIL & MOTOR (PT SUZUKI INDOMOBIL SALES)
             { merk: 'SUZUKI', apm: 'PT SUZUKI INDOMOBIL SALES', kategori: 'MOBIL_MOTOR', keywords: ['ERTIGA', 'XL7', 'XL-7', 'IGNIS', 'BALENO', 'SWIFT', 'KARIMUN', 'WAGON R', 'APV', 'CARRY', 'FUTURA', 'SX4', 'S-CROSS', 'SCROSS', 'GRAND VITARA', 'VITARA', 'JIMNY', 'KATANA', 'ESCUDO', 'SIDEKICK', 'AERIO', 'SPLASH', 'CELERIO', 'CIAZ', 'S-PRESSO', 'SPRESSO', 'SATRIA', 'GSX', 'NEX', 'ADDRESS', 'SPIN', 'SKYDRIVE', 'SKYWAVE', 'THUNDER', 'SHOGUN', 'SMASH', 'BURGMAN', 'AVENIS', 'V-STROM', 'GIXXER'] },
-            // MITSUBISHI FUSO / TRUK (PT KRAMA YUDHA TIGA BERLIAN MOTORS)
             { merk: 'MITSUBISHI FUSO', apm: 'PT KRAMA YUDHA TIGA BERLIAN MOTORS', kategori: 'TRUK', keywords: ['FUSO', 'CANTER', 'COLT DIESEL', 'FIGHTER', 'RAGASA'] },
-            // MITSUBISHI MOTORS (PT MITSUBISHI MOTORS KRAMA YUDHA SALES INDONESIA)
             { merk: 'MITSUBISHI', apm: 'PT MITSUBISHI MOTORS KRAMA YUDHA SALES INDONESIA', kategori: 'MOBIL', keywords: ['XPANDER', 'PAJERO', 'OUTLANDER', 'MIRAGE', 'ECLIPSE CROSS', 'TRITON', 'STRADA', 'L300', 'L-300', 'T120SS', 'KUDA', 'GRANDIS', 'GALANT', 'LANCER', 'MAVEN', 'DELICA', 'XFORCE', 'X-FORCE'] },
-            // YAMAHA (PT YAMAHA INDONESIA MOTOR MANUFACTURING)
             { merk: 'YAMAHA', apm: 'PT YAMAHA INDONESIA MOTOR MANUFACTURING', kategori: 'MOTOR', keywords: ['NMAX', 'N-MAX', 'AEROX', 'LEXI', 'XMAX', 'X-MAX', 'FREEGO', 'FAZZIO', 'FILANO', 'MIO', 'SOUL GT', 'FINO', 'XRIDE', 'X-RIDE', 'GEAR 125', 'VIXION', 'V-IXION', 'YZF', 'R15', 'R25', 'MT-15', 'MT15', 'MT-25', 'MT25', 'XSR', 'WR155', 'WR 155', 'BYSON', 'SCORPIO', 'JUPITER', 'VEGA', 'MX KING', 'F1ZR', 'RX KING', 'RX-KING', 'RXKING'] },
-            // KAWASAKI (PT KAWASAKI MOTOR INDONESIA)
             { merk: 'KAWASAKI', apm: 'PT KAWASAKI MOTOR INDONESIA', kategori: 'MOTOR', keywords: ['NINJA', 'KLX', 'D-TRACKER', 'DTRACKER', 'W175', 'VERSYS', 'Z250', 'Z900', 'VULCAN', 'KAZE', 'BLITZ', 'ATHLETE', 'ZX-25R', 'ZX25R', 'ZX-10R'] },
-            // NISSAN (PT NISSAN MOTOR DISTRIBUTOR INDONESIA)
             { merk: 'NISSAN', apm: 'PT NISSAN MOTOR DISTRIBUTOR INDONESIA', kategori: 'MOBIL', keywords: ['LIVINA', 'MARCH', 'JUKE', 'X-TRAIL', 'XTRAIL', 'SERENA', 'EVALIA', 'TERRA', 'NAVARA', 'KICKS', 'MAGNITE', 'LEAF', 'ELGRAND', 'TEANA', 'LATIO', 'TERRANO'] },
-            // HYUNDAI (PT HYUNDAI MOTORS INDONESIA)
             { merk: 'HYUNDAI', apm: 'PT HYUNDAI MOTORS INDONESIA', kategori: 'MOBIL', keywords: ['CRETA', 'STARGAZER', 'IONIQ', 'PALISADE', 'SANTA FE', 'SANTAFE', 'TUCSON', 'KONA', 'STARIA', 'AVEGA', 'I10', 'I20', 'GETZ', 'ACCENT', 'ATOZ', 'TRAJET', 'H-1'] },
-            // WULING (PT SGMW MOTOR INDONESIA)
             { merk: 'WULING', apm: 'PT SGMW MOTOR INDONESIA', kategori: 'MOBIL', keywords: ['CONFERO', 'CORTEZ', 'ALMAZ', 'ALVEZ', 'AIR EV', 'AIREX', 'BINGUO', 'CLOUD EV', 'FORMO'] },
-            // ISUZU (PT ISUZU ASTRA MOTOR INDONESIA)
             { merk: 'ISUZU', apm: 'PT ISUZU ASTRA MOTOR INDONESIA', kategori: 'MOBIL', keywords: ['PANTHER', 'MU-X', 'MUX', 'D-MAX', 'DMAX', 'ELF', 'GIGA', 'TRAGA', 'BISON'] },
-            // HINO (PT HINO MOTORS SALES INDONESIA)
             { merk: 'HINO', apm: 'PT HINO MOTORS SALES INDONESIA', kategori: 'TRUK', keywords: ['DUTRO', 'HINO RANGER', 'PROFIA'] },
-            // MAZDA (PT EUROKARS MOTOR INDONESIA)
             { merk: 'MAZDA', apm: 'PT EUROKARS MOTOR INDONESIA', kategori: 'MOBIL', keywords: ['MAZDA2', 'MAZDA 2', 'MAZDA3', 'MAZDA 3', 'MAZDA6', 'MAZDA 6', 'CX-3', 'CX3', 'CX-30', 'CX30', 'CX-5', 'CX5', 'CX-8', 'CX8', 'CX-9', 'CX9', 'BIANTE', 'BT-50', 'BT50', 'RX-8', 'RX8'] },
-            // KIA (PT KRETA INDO ARTHA)
             { merk: 'KIA', apm: 'PT KRETA INDO ARTHA', kategori: 'MOBIL', keywords: ['PICANTO', 'SONET', 'SELTOS', 'CARENS', 'CARNIVAL', 'SEDONA', 'SPORTAGE', 'SORENTO', 'EV6', 'EV9', 'TRAVELLO'] },
-            // MERCEDES-BENZ (PT MERCEDES-BENZ DISTRIBUTION INDONESIA)
             { merk: 'MERCEDES-BENZ', apm: 'PT MERCEDES-BENZ DISTRIBUTION INDONESIA', kategori: 'MOBIL', keywords: ['C200', 'C250', 'C300', 'E200', 'E250', 'E300', 'S400', 'S450', 'GLA200', 'GLB200', 'GLC200', 'GLC300', 'GLE400', 'GLE450', 'GLS450', 'A200', 'CLA200', 'AXOR', 'ACTROS'] },
-            // BMW (PT BMW INDONESIA)
             { merk: 'BMW', apm: 'PT BMW INDONESIA', kategori: 'MOBIL', keywords: ['320I', '330I', '520I', '530I', '730LI', '740LI', 'X1 SDRIVE', 'X3 XDRIVE', 'X5 XDRIVE', 'X7 XDRIVE', 'Z4', 'M3', 'M4'] },
-            // BYD (PT BYD MOTOR INDONESIA)
             { merk: 'BYD', apm: 'PT BYD MOTOR INDONESIA', kategori: 'MOBIL', keywords: ['ATTO 3', 'ATTO3', 'DOLPHIN', 'SEAL', 'DENZA'] },
-            // CHERY (PT CHERY SALES INDONESIA)
             { merk: 'CHERY', apm: 'PT CHERY SALES INDONESIA', kategori: 'MOBIL', keywords: ['OMODA', 'TIGGO'] },
-            // DFSK / SERES (PT SOKONINDO AUTOMOBILE)
             { merk: 'DFSK', apm: 'PT SOKONINDO AUTOMOBILE', kategori: 'MOBIL', keywords: ['GLORY 560', 'GLORY 580', 'GLORY I-AUTO', 'SUPER CAB', 'GELORA', 'SERES E1'] },
-            // MG (PT SAIC MOTOR INDONESIA)
             { merk: 'MG', apm: 'PT SAIC MOTOR INDONESIA', kategori: 'MOBIL', keywords: ['MG ZS', 'MG HS', 'MG 4', 'MG4', 'MG 5', 'MG5'] },
-            // VESPA / PIAGGIO (PT PIAGGIO INDONESIA)
             { merk: 'VESPA', apm: 'PT PIAGGIO INDONESIA', kategori: 'MOTOR', keywords: ['VESPA', 'PRIMAVERA', 'SPRINT', 'LX 125', 'LX125', 'GTS 150', 'GTS 300', 'PIAGGIO', 'APRILIA'] },
-            // DATSUN (PT NISSAN MOTOR INDONESIA)
             { merk: 'DATSUN', apm: 'PT NISSAN MOTOR INDONESIA', kategori: 'MOBIL', keywords: ['DATSUN', 'GO PANCA', 'GO+ PANCA'] },
-            // FORD (PT RMA INDONESIA)
             { merk: 'FORD', apm: 'PT RMA INDONESIA', kategori: 'MOBIL', keywords: ['FIESTA', 'ECOSPORT', 'FOCUS', 'EVEREST', 'FORD RANGER', 'ESCAPE'] },
-            // CHEVROLET (PT GENERAL MOTORS INDONESIA)
             { merk: 'CHEVROLET', apm: 'PT GENERAL MOTORS INDONESIA', kategori: 'MOBIL', keywords: ['CAPTIVA', 'TRAX', 'ORLANDO', 'COLORADO', 'TRAILBLAZER', 'AVEO'] },
-            // LEXUS (PT TOYOTA ASTRA MOTOR)
             { merk: 'LEXUS', apm: 'PT TOYOTA ASTRA MOTOR', kategori: 'MOBIL', keywords: ['RX270', 'RX300', 'RX350', 'NX200', 'NX300', 'ES250', 'ES300', 'LX570', 'LX600', 'LM350', 'UX200'] },
-            // MINI (PT BMW INDONESIA)
             { merk: 'MINI', apm: 'PT BMW INDONESIA', kategori: 'MOBIL', keywords: ['MINI COOPER', 'COUNTRYMAN', 'CLUBMAN'] },
-            // PEUGEOT (PT ASTRA INTERNATIONAL TBK - PEUGEOT)
             { merk: 'PEUGEOT', apm: 'PT ASTRA INTERNATIONAL TBK - PEUGEOT', kategori: 'MOBIL', keywords: ['PEUGEOT', '3008', '5008', '2008'] },
-            // VOLKSWAGEN (PT GARUDA MATARAM MOTOR)
             { merk: 'VOLKSWAGEN', apm: 'PT GARUDA MATARAM MOTOR', kategori: 'MOBIL', keywords: ['TIGUAN', 'SCIROCCO', 'CARAVELLE', 'TRANSPORTER'] },
-            // SUBARU (PT PLAZA AUTO MEGA)
             { merk: 'SUBARU', apm: 'PT PLAZA AUTO MEGA', kategori: 'MOBIL', keywords: ['FORESTER', 'CROSSTREK', 'OUTBACK', 'WRX', 'BRZ'] },
-            // UD TRUCKS (PT UD ASTRA MOTOR INDONESIA)
             { merk: 'UD TRUCKS', apm: 'PT UD ASTRA MOTOR INDONESIA', kategori: 'TRUK', keywords: ['QUESTER', 'KUZON'] },
-            // TATA (PT TATA MOTORS DISTRIBUSI INDONESIA)
             { merk: 'TATA', apm: 'PT TATA MOTORS DISTRIBUSI INDONESIA', kategori: 'TRUK', keywords: ['ACE EX2', 'SUPER ACE', 'XENON'] }
         ];
 
@@ -841,7 +824,7 @@
         }
 
         // =========================================================================
-        // 💾 ENGINE PENYIMPANAN PERMANEN OFFLINE (INDEXEDDB) -- ANTI-HILANG SAAT KELUAR/MASUK
+        // 💾 ENGINE PENYIMPANAN PERMANEN OFFLINE (INDEXEDDB) — ANTI-HILANG SAAT KELUAR/MASUK
         // =========================================================================
         const IDB_NAME = 'DataNopolEkstraktorDB_v1';
         const IDB_STORE = 'kendaraan_tersimpan';
@@ -946,6 +929,46 @@
             }
         }
 
+        // Penyimpanan Inkremental (Tanpa menghapus & menulis ulang data lama — cepat & hemat RAM)
+        async function simpanBatchInkrementalKePenyimpananLokal(records) {
+            if (!records || records.length === 0) return;
+            try {
+                const db = await bukaIndexedDB();
+                const total = records.length;
+                const CHUNK_SIZE = 2500;
+
+                for (let i = 0; i < total; i += CHUNK_SIZE) {
+                    const end = Math.min(i + CHUNK_SIZE, total);
+                    await new Promise((resolve, reject) => {
+                        const tx = db.transaction(IDB_STORE, 'readwrite');
+                        const store = tx.objectStore(IDB_STORE);
+
+                        for (let j = i; j < end; j++) {
+                            const item = records[j];
+                            if (!item) continue;
+                            const uid = item._uid || buatUidLokal(item, j);
+                            setMetaNonEnumerable(item, { _uid: uid });
+
+                            store.put({
+                                _uid: uid,
+                                _fbDocId: item._fbDocId || buatDocIdFirebase(item),
+                                _sourceFile: item._sourceFile || 'DATA TERSIMPAN',
+                                _syncedFirebase: Boolean(item._syncedFirebase),
+                                _importedAt: item._importedAt || Date.now(),
+                                payload: { ...item }
+                            });
+                        }
+
+                        tx.oncomplete = () => resolve();
+                        tx.onerror = (e) => reject(e.target.error);
+                    });
+                    await new Promise(r => setTimeout(r, 0));
+                }
+            } catch (err) {
+                log(`⚠️ Gagal menyimpan batch inkremental ke memori HP: ${err.message}`, "warn");
+            }
+        }
+
         async function simpanSatuKePenyimpananLokal(item, oldUid = null) {
             try {
                 const db = await bukaIndexedDB();
@@ -1023,10 +1046,12 @@
                         _importedAt: rec._importedAt || Date.now()
                     });
                     restoredList.push(item);
+                    rawRecords[i] = null;
+                    if (i % 25000 === 0 && i > 0) await new Promise(r => setTimeout(r, 0));
                 }
 
                 dataLama = restoredList;
-                dataGabungan = [...restoredList];
+                dataGabungan = restoredList;
 
                 document.getElementById('statusDataLama').innerHTML =
                     `<span class="text-emerald-400 font-semibold">✅ Tersimpan Permanen di Aplikasi</span> -- <strong class="text-white">${dataGabungan.length.toLocaleString('id-ID')} kendaraan</strong> siap dicek & diedit kapan saja.`;
@@ -1289,6 +1314,45 @@
             window.initFirebaseSystem();
         }
 
+        // BACA DATA DARI GITHUB BACKUP (OPSIONAL)
+        async function bacaDataLama() {
+            const urlInput = document.getElementById('githubDataUrl').value.trim();
+            if (!urlInput) {
+                showToast("Masukkan URL file JSON GitHub terlebih dahulu!", "warn");
+                return;
+            }
+
+            localStorage.setItem('github_data_url', urlInput);
+            log(`🔗 Mengunduh data cadangan dari GitHub: ${urlInput}...`, "info");
+            updateProgressStatus("Mengunduh JSON dari GitHub...", 25);
+
+            try {
+                const response = await fetch(urlInput, { cache: 'no-store' });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status} (${response.statusText})`);
+                }
+                const rawJson = await response.json();
+                const listRaw = Array.isArray(rawJson) ? rawJson : Object.values(rawJson || {});
+                const normalizedList = listRaw.map(row => {
+                    const item = normalisasiData(row);
+                    setMetaNonEnumerable(item, {
+                        _sourceFile: 'GITHUB BACKUP',
+                        _syncedFirebase: false
+                    });
+                    return item;
+                });
+
+                await gabungkanData(normalizedList, true);
+                hideProgress();
+                log(`✅ Berhasil memuat ${normalizedList.length.toLocaleString('id-ID')} data dari GitHub!`, "success");
+                showToast(`Berhasil memuat ${normalizedList.length.toLocaleString('id-ID')} data dari GitHub`, "success");
+            } catch (err) {
+                hideProgress();
+                log(`❌ Gagal membaca GitHub: ${err.message}`, "error");
+                showToast(`Gagal membaca GitHub: ${err.message}`, "error");
+            }
+        }
+
         // BACA DATA DARI FIREBASE CLOUD (KOLEKSI 'pencarian' DATA NOPOL) & SIMPAN PERMANEN KE APLIKASI
         async function bacaDataDariFirebase() {
             if (!fbDb || !fbUser) {
@@ -1343,7 +1407,6 @@
                 return;
             }
 
-            // Prioritaskan data yang belum ter-sync agar tidak memboroskan kuota Write Firebase
             const unsyncedItems = dataGabungan.filter(item => !item._syncedFirebase);
             const targetList = unsyncedItems.length > 0 ? unsyncedItems : (isAutoMode ? [] : dataGabungan);
 
@@ -1433,12 +1496,12 @@
         // System Logging Helper
         function log(pesan, tipe = 'info') {
             const consoleEl = document.getElementById('logConsole');
+            if (!consoleEl) return;
             const waktu = new Date().toLocaleTimeString();
             const p = document.createElement('p');
             p.className = `log-${tipe}`;
             p.textContent = `[${waktu}] ${pesan}`;
             consoleEl.appendChild(p);
-            // Batasi maksimal 300 baris log di DOM agar RAM browser tetap ringan saat jutaan file
             while (consoleEl.childNodes.length > 300) {
                 consoleEl.removeChild(consoleEl.firstChild);
             }
@@ -1450,543 +1513,1220 @@
             log("Log dibersihkan.", "info");
         }
 
-        // BACA DATA LAMA DARI GITHUB & SIMPAN PERMANEN KE APLIKASI
-        async function bacaDataLama() {
-            let url = document.getElementById('githubDataUrl').value.trim();
-            if (!url) url = localStorage.getItem('github_data_url') || '';
-
-            if (!url) {
-                log("⚠️ Silakan isi Link GitHub data kendaraan terlebih dahulu!", "warn");
-                showToast("Silakan isi Link GitHub terlebih dahulu!", "warn");
-                return;
-            }
-
-            localStorage.setItem('github_data_url', url);
-            log("🔄 Menghubungkan ke GitHub untuk mengambil data...", "info");
-            try {
-                const res = await fetch(url, { cache: "no-store" });
-                if (!res.ok) throw new Error("File belum ada atau URL tidak dapat diakses");
-                
-                const data = await res.json();
-                const rawList = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : Object.values(data || {}));
-                const parsedList = rawList.map(item => {
-                    const norm = normalisasiData(item);
-                    setMetaNonEnumerable(norm, {
-                        _sourceFile: 'BACKUP GITHUB',
-                        _syncedFirebase: false
-                    });
-                    return norm;
-                });
-
-                await gabungkanData(parsedList, true);
-                log(`✅ Berhasil memuat & menyimpan permanen ${parsedList.length.toLocaleString('id-ID')} data dari GitHub`, "success");
-                showToast(`Berhasil membaca & menyimpan ${parsedList.length.toLocaleString('id-ID')} data dari GitHub`, "success");
-            } catch (err) {
-                log(`ℹ️ Info GitHub: ${err.message}`, "info");
-                showToast(`Gagal membaca GitHub: ${err.message}`, "warn");
-            }
+        // Format Ukuran File
+        function formatUkuran(bytes) {
+            if (!bytes || bytes <= 0) return '0 B';
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+            const val = bytes / Math.pow(1024, idx);
+            return `${val >= 100 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`;
         }
 
-        // SETUP DROPZONE FILE INPUT
+        // =========================================================================
+        // 📥 DROPZONE & ANTREAN FILE VIRTUAL (MENDUKUNG 1 FILE RAKSASA MAUPUN 5 JUTA FILE)
+        // =========================================================================
         function setupDropzone() {
             const dropZone = document.getElementById('dropZone');
             const fileInput = document.getElementById('fileInput');
             const folderInput = document.getElementById('folderInput');
 
-            ['dragenter', 'dragover'].forEach(evt => {
-                dropZone.addEventListener(evt, e => {
+            if (dropZone) {
+                dropZone.addEventListener('dragover', (e) => {
                     e.preventDefault();
-                    e.stopPropagation();
                     dropZone.classList.add('active');
                 });
-            });
-
-            ['dragleave', 'drop'].forEach(evt => {
-                dropZone.addEventListener(evt, e => {
-                    e.preventDefault();
-                    e.stopPropagation();
+                dropZone.addEventListener('dragleave', () => {
                     dropZone.classList.remove('active');
                 });
-            });
+                dropZone.addEventListener('drop', async (e) => {
+                    e.preventDefault();
+                    dropZone.classList.remove('active');
+                    if (e.dataTransfer && e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+                        await kumpulkanFileDariDropItems(e.dataTransfer.items);
+                    } else if (e.dataTransfer && e.dataTransfer.files) {
+                        await tambahFileKeAntrean(e.dataTransfer.files);
+                    }
+                });
+            }
 
-            dropZone.addEventListener('drop', async e => {
-                if (e.dataTransfer && e.dataTransfer.items && e.dataTransfer.items.length > 0) {
-                    await kumpulkanFileDariDropItems(e.dataTransfer.items);
-                } else {
-                    const files = Array.from(e.dataTransfer.files);
-                    await tambahFileKeAntrean(files);
-                }
-            });
-
-            fileInput.addEventListener('change', async e => {
-                const files = Array.from(e.target.files);
-                await tambahFileKeAntrean(files);
-            });
+            if (fileInput) {
+                fileInput.addEventListener('change', async (e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                        await tambahFileKeAntrean(e.target.files);
+                    }
+                    e.target.value = '';
+                });
+            }
 
             if (folderInput) {
-                folderInput.addEventListener('change', async e => {
-                    const files = Array.from(e.target.files);
-                    await tambahFileKeAntrean(files);
+                folderInput.addEventListener('change', async (e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                        await tambahFileKeAntrean(e.target.files);
+                    }
+                    e.target.value = '';
                 });
             }
         }
 
         async function tambahFileKeAntrean(files) {
-            if (!files || files.length === 0) return;
             const ekstensiValid = new Set(['xlsx', 'xls', 'csv', 'pdf', 'jpg', 'jpeg', 'png', 'webp']);
-            const totalMasuk = files.length;
-            let validCount = 0;
+            const totalInput = files.length;
+            let validAdded = 0;
 
-            if (totalMasuk > 5000) {
-                updateProgressStatus(`Memuat antrean ${totalMasuk.toLocaleString('id-ID')} berkas ke memori antrean...`, 0);
+            if (totalInput > 5000) {
+                updateProgressStatus(`Menambahkan ${totalInput.toLocaleString('id-ID')} berkas ke antrean...`, 10);
             }
 
-            const CHUNK_PUSH = 25000;
-            for (let i = 0; i < totalMasuk; i++) {
+            for (let i = 0; i < totalInput; i++) {
                 const f = files[i];
                 if (!f || !f.name) continue;
                 const ext = f.name.split('.').pop().toLowerCase();
                 if (ekstensiValid.has(ext)) {
                     fileTerpilih.push(f);
-                    validCount++;
+                    validAdded++;
                 }
-                if (i > 0 && i % CHUNK_PUSH === 0) {
-                    const pct = Math.round((i / totalMasuk) * 100);
-                    updateProgressStatus(`Memindai antrean: ${i.toLocaleString('id-ID')} / ${totalMasuk.toLocaleString('id-ID')} file (${pct}%)`, pct);
+                if (i % 10000 === 0 && i > 0) {
+                    updateProgressStatus(`Memuat antrean: ${i.toLocaleString('id-ID')} / ${totalInput.toLocaleString('id-ID')} berkas...`, Math.round((i / totalInput) * 100));
                     await new Promise(r => setTimeout(r, 0));
                 }
             }
 
-            if (totalMasuk > 5000) {
-                hideProgress();
+            if (totalInput > 5000) hideProgress();
+
+            if (validAdded > 0) {
+                tampilkanInfoFile();
+                log(`📥 ${validAdded.toLocaleString('id-ID')} berkas valid ditambahkan ke antrean (Total antrean: ${fileTerpilih.length.toLocaleString('id-ID')} berkas)`, "info");
+            } else {
+                showToast("Tidak ada file berformat XLSX, XLS, CSV, PDF, atau JPG/PNG yang valid.", "warn");
             }
-
-            tampilkanInfoFile();
-            log(`📥 ${validCount.toLocaleString('id-ID')} berkas valid ditambahkan ke antrean (Total antrean: ${fileTerpilih.length.toLocaleString('id-ID')} berkas)`, "info");
-        }
-
-        function clearSelectedFiles() {
-            fileTerpilih = [];
-            document.getElementById('fileInput').value = '';
-            const folderEl = document.getElementById('folderInput');
-            if (folderEl) folderEl.value = '';
-            document.getElementById('fileInfo').classList.add('hidden');
-            log("Daftar berkas antrean dibersihkan.", "info");
         }
 
         function tampilkanInfoFile() {
             const infoBox = document.getElementById('fileInfo');
-            const list = document.getElementById('fileList');
-            const badge = document.getElementById('queueTotalBadge');
-            
-            infoBox.classList.remove('hidden');
-            const total = fileTerpilih.length;
-            if (badge) {
-                badge.innerText = `(${total.toLocaleString('id-ID')} File)`;
+            const listEl = document.getElementById('fileList');
+            const badgeEl = document.getElementById('queueTotalBadge');
+
+            if (fileTerpilih.length === 0) {
+                infoBox.classList.add('hidden');
+                listEl.innerHTML = '';
+                if (badgeEl) badgeEl.innerText = '';
+                return;
             }
 
-            // Virtualisasi Daftar Antrean: Jika > 150 file (hingga 5 juta file), hanya render 100 sampel teratas agar browser tidak crash
-            if (total <= 150) {
-                list.innerHTML = fileTerpilih.map((f, i) => `
-                    <div class="flex items-center justify-between bg-[#0f172a] p-2.5 rounded-xl border border-slate-800">
-                        <div class="flex items-center gap-2 truncate">
-                            <span class="text-emerald-400 font-mono">${i + 1}.</span>
-                            <span class="font-semibold text-white truncate">${escapeHtml(f.webkitRelativePath || f.name)}</span>
-                        </div>
-                        <span class="text-[10px] font-mono text-slate-400 bg-slate-800 px-2 py-0.5 rounded">${formatUkuran(f.size)}</span>
-                    </div>
-                `).join('');
-            } else {
-                let totalBytes = 0;
-                for (let i = 0; i < total; i++) {
-                    if (fileTerpilih[i]) totalBytes += (fileTerpilih[i].size || 0);
-                }
-                const previewSlice = fileTerpilih.slice(0, 100);
-                const previewHtml = previewSlice.map((f, i) => `
-                    <div class="flex items-center justify-between bg-[#0f172a] p-2 rounded-xl border border-slate-800">
-                        <div class="flex items-center gap-2 truncate">
-                            <span class="text-emerald-400 font-mono">${(i + 1).toLocaleString('id-ID')}.</span>
-                            <span class="font-semibold text-white truncate">${escapeHtml(f.webkitRelativePath || f.name)}</span>
-                        </div>
-                        <span class="text-[10px] font-mono text-slate-400 bg-slate-800 px-2 py-0.5 rounded">${formatUkuran(f.size)}</span>
-                    </div>
-                `).join('');
+            infoBox.classList.remove('hidden');
+            if (badgeEl) badgeEl.innerText = `(${fileTerpilih.length.toLocaleString('id-ID')} File)`;
 
-                list.innerHTML = `
-                    <div class="bg-emerald-950/50 border border-emerald-600/50 p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span class="font-bold text-emerald-300">🚀 Mode Antrean Massal Aktif: ${total.toLocaleString('id-ID')} Berkas Siap Diekstrak</span>
-                        <span class="font-mono text-slate-300 bg-slate-900 px-2.5 py-1 rounded-lg">Total Ukuran: ${formatUkuran(totalBytes)}</span>
-                    </div>
-                    ${previewHtml}
-                    <div class="text-center text-[11px] font-mono text-slate-400 py-2 bg-slate-900/60 rounded-xl border border-slate-800">
-                        ... dan ${(total - 100).toLocaleString('id-ID')} berkas lainnya dalam antrean streaming (divirtualisasi agar RAM hemat & anti-crash) ...
+            const MAX_RENDER = 100;
+            const limit = Math.min(fileTerpilih.length, MAX_RENDER);
+            let totalBytes = 0;
+            for (let i = 0; i < fileTerpilih.length; i++) {
+                if (fileTerpilih[i]) totalBytes += fileTerpilih[i].size || 0;
+            }
+
+            let html = '';
+            for (let i = 0; i < limit; i++) {
+                const f = fileTerpilih[i];
+                if (!f) continue;
+                const isHuge = f.size > 8 * 1024 * 1024;
+                const streamBadge = isHuge
+                    ? `<span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-700 px-1.5 py-0.5 rounded font-mono ml-1.5">⚡ Mode Streaming</span>`
+                    : '';
+                html += `
+                    <div class="flex items-center justify-between bg-[#0f172a] border border-slate-800 px-3 py-2 rounded-xl">
+                        <div class="truncate pr-2 flex items-center">
+                            <span class="text-emerald-400 font-mono mr-1.5">${i + 1}.</span>
+                            <span class="font-semibold text-white truncate">${escapeHtml(f.name)}</span>
+                            ${streamBadge}
+                        </div>
+                        <span class="text-[11px] font-mono text-slate-400 whitespace-nowrap bg-slate-900 px-2 py-0.5 rounded">${formatUkuran(f.size)}</span>
                     </div>
                 `;
             }
+
+            if (fileTerpilih.length > MAX_RENDER) {
+                const sisa = fileTerpilih.length - MAX_RENDER;
+                html += `
+                    <div class="bg-indigo-950/60 border border-indigo-700/60 px-3 py-2 rounded-xl text-[11px] font-mono text-indigo-200 text-center">
+                        ... dan ${sisa.toLocaleString('id-ID')} berkas lainnya (Total Ukuran: ${formatUkuran(totalBytes)})
+                    </div>
+                `;
+            }
+
+            listEl.innerHTML = html;
         }
 
-        function formatUkuran(bytes) {
-            if (bytes === 0) return '0 B';
-            const k = 1024;
-            const sizes = ['B', 'KB', 'MB', 'GB'];
-            const i = Math.floor(Math.log(bytes) / Math.log(k));
-            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-        }
-
-        // PENCOCOKAN KOLOM PINTAR AKURASI TINGGI
-        function normalisasiAmbil(obj, ...kunci) {
-            const keys = Object.keys(obj);
-            
-            // 1. Exact Match (Cleaned alphanumeric)
-            for (const k of kunci) {
-                const cari = k.toLowerCase().replace(/[^a-z0-9]/g, '');
-                if (!cari) continue;
-                const exactKey = keys.find(col => col.toLowerCase().replace(/[^a-z0-9]/g, '') === cari);
-                if (exactKey !== undefined && obj[exactKey] !== null && obj[exactKey] !== undefined) {
-                    const val = String(obj[exactKey]).trim();
-                    if (val !== "" && val !== "null" && val !== "undefined") return val;
-                }
-            }
-
-            // 2. Strict Word Boundary / Substring Match (Only for keywords >= 3 chars)
-            for (const k of kunci) {
-                const cari = k.toLowerCase().replace(/[^a-z0-9]/g, '');
-                if (!cari || cari.length < 3) continue;
-                
-                const partialKey = keys.find(col => {
-                    const cleanCol = col.toLowerCase().replace(/[^a-z0-9]/g, '');
-                    return cleanCol.includes(cari);
-                });
-                if (partialKey !== undefined && obj[partialKey] !== null && obj[partialKey] !== undefined) {
-                    const val = String(obj[partialKey]).trim();
-                    if (val !== "" && val !== "null" && val !== "undefined") return val;
-                }
-            }
-
-            return "";
-        }
-
-        // FORMATTER STRIKS: 23 FIELD STANDAR + KUNCI 'nopol' TANPA SPASI + AUTO-DETEKSI MEREK/TIPE/APM
-        function bersihkanNoHp(rawHp) {
-            if (!rawHp) return "";
-            const str = String(rawHp).trim().toUpperCase();
-            const parts = str.split(/\s*(?:\/\/+|\/|\||;|,)\s*/).map(s => s.trim()).filter(Boolean);
-            if (parts.length <= 1) {
-                return str.replace(/^\/+|\/+$/g, '').trim();
-            }
-            const unik = [];
-            for (const p of parts) {
-                const cleanNum = p.replace(/[^0-9+]/g, '');
-                if (!cleanNum) continue;
-                if (!unik.some(u => u.replace(/[^0-9+]/g, '') === cleanNum)) {
-                    unik.push(p);
-                }
-            }
-            return unik.length > 0 ? unik.join(' / ') : str.replace(/^\/+|\/+$/g, '').trim();
-        }
-
-        function normalisasiData(row) {
-            const getVal = (...kunci) => normalisasiAmbil(row, ...kunci);
-
-            let plat_nomor = getVal("plat_nomor", "nopol", "platnomor", "plat nomor", "nomor polisi", "no pol", "no_pol", "plat", "license_plate", "no_polisi", "no_plat", "nopolisi");
-            let nama_pemilik = getVal("nama_pemilik", "namapemilik", "pemilik", "nama pemilik", "nama", "name", "owner", "nama_nasabah", "nama_debitur", "cust_name", "customer_name", "debitur", "nasabah", "nama_customer", "client_name", "borrower", "nama debitur");
-            let no_ktp = getVal("no_ktp", "noktp", "ktp", "nik", "no ktp", "idcard", "id_card", "no_identitas", "id_number", "no_nik", "ktp_no");
-            let email = getVal("email", "e-mail", "mail", "alamat_email");
-            let no_hp = getVal("no_hp", "nohp", "mssdn", "msisdn", "no_telepon", "handphone", "no_handphone", "telepon", "no_telp", "phone", "mobile", "no_wa", "contact_no", "no_hp1", "telepon_1", "telp", "hp", "wa");
-            let pekerjaan = getVal("pekerjaan", "job", "occupation", "profesi", "work");
-            let alamat = getVal("alamat", "address", "domisili", "alamat_debitur", "alamat_tinggal", "cust_address", "alamat_nasabah", "alamat debitur");
-            let merk = getVal("merk", "merek", "brand", "make", "object_brand", "merk_kendaraan", "vehicle_brand", "merek_kendaraan");
-            let tipe = getVal("tipe", "type", "model", "object_type", "tipe_kendaraan", "vehicle_type", "merek_tipe", "description", "object_desc", "deskripsi", "tipe_unit", "unit_type");
-            let tahun = getVal("tahun", "thn", "year", "tahun_pembuatan", "mfg_year", "tahun_kendaraan", "thn_buat");
-            let isi_silinder = getVal("isi_silinder", "isisilinder", "cc", "silinder", "kapasitas", "engine_cc");
-            let warna_kendaraan = getVal("warna_kendaraan", "warnakendaraan", "warna kendaraan", "warna", "color", "colour", "warna_objek");
-            let warna_tnkb = getVal("warna_tnkb", "warnatnkb", "warna tnkb", "tnkb_color");
-            let bbm = getVal("bbm", "bahanbakar", "bahan bakar", "fuel", "bahan_bakar");
-            let no_rangka = getVal("no_rangka", "norangka", "rangka", "noka", "no rangka", "chassis", "chassis_no", "frame_no", "no_chassis", "chassisno", "vin");
-            let no_mesin = getVal("no_mesin", "nomesin", "mesin", "nosin", "no mesin", "engine", "engine_no", "no_engine", "engineno");
-            let no_bpkb = getVal("no_bpkb", "nobpkb", "bpkb", "no bpkb", "bpkb_no");
-            let no_stnk = getVal("no_stnk", "nostnk", "stnk", "no stnk", "stnk_no");
-            let no_faktur = getVal("no_faktur", "nofaktur", "faktur", "no faktur", "invoice_no");
-            let tanggal_faktur = getVal("tanggal_faktur", "tanggalfaktur", "tanggal faktur", "tgl faktur", "invoice_date");
-            let tanggal_stnk = getVal("tanggal_stnk", "tanggalstnk", "tanggal stnk", "tgl stnk", "stnk_date");
-            let tanggal_daftar = getVal("tanggal_daftar", "tanggaldaftar", "tanggal daftar", "daftar", "tgl daftar", "reg_date", "tgl_go_live", "go_live_date", "tanggal_kontrak", "tgl_kontrak");
-            let apm = getVal("apm", "agen pemegang merk", "apm_name");
-
-            no_hp = bersihkanNoHp(no_hp);
-
-            const isHpOnlyNumbers = /^[0-9+()\s/-]{7,35}$/.test(no_hp);
-            const isTipePhone = /^[0-9+()\s/-]{7,35}$/.test(tipe);
-
-            if (isTipePhone && !no_hp) {
-                no_hp = bersihkanNoHp(tipe);
-                tipe = "";
-            }
-
-            if (no_hp && !isHpOnlyNumbers && !tipe) {
-                tipe = no_hp;
-                no_hp = "";
-            }
-
-            const hasilDeteksi = deteksiMerekTipeDanApm(merk, tipe, apm, isi_silinder);
-            merk = hasilDeteksi.merk;
-            tipe = hasilDeteksi.tipe;
-            apm = hasilDeteksi.apm;
-
-            const toUpper = (val) => val ? String(val).trim().toUpperCase() : "";
-            const toUpperClean = (val) => val ? String(val).replace(/\s+/g, '').toUpperCase() : "";
-
-            return {
-                "nopol": toUpperClean(plat_nomor),
-                "plat_nomor": toUpper(plat_nomor),
-                "nama_pemilik": toUpper(nama_pemilik),
-                "no_ktp": toUpperClean(no_ktp),
-                "email": toUpper(email),
-                "no_hp": toUpper(no_hp),
-                "pekerjaan": toUpper(pekerjaan),
-                "alamat": toUpper(alamat),
-                "merk": toUpper(merk),
-                "tipe": toUpper(tipe),
-                "tahun": toUpper(tahun),
-                "isi_silinder": toUpper(isi_silinder),
-                "warna_kendaraan": toUpper(warna_kendaraan),
-                "warna_tnkb": toUpper(warna_tnkb),
-                "bbm": toUpper(bbm),
-                "no_rangka": toUpperClean(no_rangka),
-                "no_mesin": toUpperClean(no_mesin),
-                "no_bpkb": toUpper(no_bpkb),
-                "no_stnk": toUpper(no_stnk),
-                "no_faktur": toUpper(no_faktur),
-                "tanggal_faktur": toUpper(tanggal_faktur),
-                "tanggal_stnk": toUpper(tanggal_stnk),
-                "tanggal_daftar": toUpper(tanggal_daftar),
-                "apm": toUpper(apm)
-            };
-        }
-
-        // Smart Extractor dari Teks Bebas (Untuk PDF dan OCR Gambar)
-        function ekstrasTeksKeObjek(teks) {
-            const obj = {};
-            const baris = teks.split('\n');
-
-            const matchPlat = teks.match(/\b([A-Z]{1,2}\s*\d{1,4}\s*[A-Z]{1,3})\b/i);
-            if (matchPlat) obj.plat_nomor = matchPlat[1].toUpperCase();
-
-            const matchNik = teks.match(/\b(\d{16})\b/);
-            if (matchNik) obj.no_ktp = matchNik[1];
-
-            const matchHp = teks.match(/\b(08\d{8,11}|628\d{8,11})\b/);
-            if (matchHp) obj.no_hp = matchHp[1];
-
-            const matchEmail = teks.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-            if (matchEmail) obj.email = matchEmail[0];
-
-            baris.forEach(b => {
-                const parts = b.split(/[:=]/);
-                if (parts.length >= 2) {
-                    const k = parts[0].trim();
-                    const v = parts.slice(1).join(':').trim();
-                    if (k && v) obj[k] = v;
-                }
-            });
-
-            return normalisasiData(obj);
+        function clearSelectedFiles() {
+            fileTerpilih = [];
+            tampilkanInfoFile();
         }
 
         // =========================================================================
-        // 🧠 PEMETAAN HEADER LENGKAP (EXACT + PARTIAL KEYWORD) + DETEKSI ISI KOLOM EXCEL
+        // 🧠 PEMETAAN HEADER & DETEKSI OTOMATIS 23 KOLOM STANDAR DATA NOPOL
         // =========================================================================
-        const HEADER_DIABAIKAN_RE = /^(no|nomor|urut|sumber\s*pendanaan|pendanaan|leasing|finance|multifinance|funder|cabang|branch|area|wilayah|region|collector|matel|pic|surveyor|status|keterangan|ket|catatan|remark|remarks|note|notes|overdue|ovd|dpd|angsuran|tenor|otr|pokok|hutang|saldo|os|outstanding)$/i;
-        const CORPORATE_LEASING_RE = /\b(PT\.?|CV\.?|TBK|FINANCE|LEASING|MULTIFINANCE|BANK|ADIRA|FIF|BCA|MANDIRI|BAF|WOM|OTO|ACC|CLIPAN|CIMB|BRI|BNI|BSI|MEGA|MANDALA|BFI|NSC|INDO\s*MOBIL|SUMMIT|VERENA|BUANA|SINARMAS|MAYBANK|DANAMON|PERMATA|PANIN)\b/i;
-
         function petakanHeaderKeField(headerText) {
-            const raw = String(headerText || '').trim();
+            if (headerText === null || headerText === undefined) return null;
+            const raw = String(headerText).trim();
             if (!raw) return null;
-            if (HEADER_DIABAIKAN_RE.test(raw)) return '__IGNORE__';
 
-            const clean = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+            const clean = raw.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
             if (!clean) return null;
 
-            if (/nama(perusahaan|leasing|finance|cabang|branch|bank|collector|matel|surveyor|pic|dealer|showroom|toko)/.test(clean)) {
-                return '__IGNORE__';
+            if (/^(NO|NOMOR|URUT|NO_URUT|ID|INDEX)$/.test(clean)) return '__IGNORE__';
+
+            if (/^(NOPOL|NO_POL|NO_POLISI|NOMOR_POLISI|PLAT|PLAT_NOMOR|NO_PLAT|TNKB|NO_TNKB|NRKB|NO_REG|NOREG|NO_KENDARAAN)$/.test(clean) ||
+                (clean.includes('POLISI') && !clean.includes('TGL') && !clean.includes('TANGGAL')) ||
+                clean.includes('PLAT_NOMOR') || clean === 'NOPOL') {
+                return 'plat_nomor';
             }
 
-            const exactMap = {
-                platnomor: 'plat_nomor', nopol: 'plat_nomor', nomorpolisi: 'plat_nomor', nopolisi: 'plat_nomor',
-                noplat: 'plat_nomor', plat: 'plat_nomor', licenseplate: 'plat_nomor',
-                namapemilik: 'nama_pemilik', pemilik: 'nama_pemilik', nama: 'nama_pemilik', name: 'nama_pemilik',
-                owner: 'nama_pemilik', namanasabah: 'nama_pemilik', namadebitur: 'nama_pemilik',
-                custname: 'nama_pemilik', customername: 'nama_pemilik', debitur: 'nama_pemilik',
-                nasabah: 'nama_pemilik', namacustomer: 'nama_pemilik', clientname: 'nama_pemilik', borrower: 'nama_pemilik',
-                namastnk: 'nama_pemilik', namabpkb: 'nama_pemilik',
-                noktp: 'no_ktp', ktp: 'no_ktp', nik: 'no_ktp', nikktp: 'no_ktp', nonik: 'no_ktp', noidentitas: 'no_ktp', idnumber: 'no_ktp',
-                email: 'email', alamatemail: 'email',
-                nohp: 'no_hp', hp: 'no_hp', mssdn: 'no_hp', msisdn: 'no_hp', notelepon: 'no_hp', notelpon: 'no_hp',
-                handphone: 'no_hp', nohandphone: 'no_hp', telepon: 'no_hp', telpon: 'no_hp', notelp: 'no_hp',
-                phone: 'no_hp', mobile: 'no_hp', nowa: 'no_hp', wa: 'no_hp', whatsapp: 'no_hp', telp: 'no_hp', nokontak: 'no_hp',
-                pekerjaan: 'pekerjaan', job: 'pekerjaan', occupation: 'pekerjaan', profesi: 'pekerjaan', bidangpekerjaan: 'pekerjaan', jenispekerjaan: 'pekerjaan',
-                alamat: 'alamat', address: 'alamat', domisili: 'alamat', alamatdebitur: 'alamat', alamatnasabah: 'alamat',
-                alamatktp: 'alamat', alamatlengkap: 'alamat', alamatpemilik: 'alamat',
-                merk: 'merk', merek: 'merk', brand: 'merk', make: 'merk', merkkendaraan: 'merk', merekkendaraan: 'merk',
-                tipe: 'tipe', type: 'tipe', model: 'tipe', tipekendaraan: 'tipe', typekendaraan: 'tipe', vehicletype: 'tipe', deskripsi: 'tipe',
-                tahun: 'tahun', thn: 'tahun', year: 'tahun', tahunpembuatan: 'tahun', tahunkendaraan: 'tahun', tahunbuat: 'tahun', tahunrakit: 'tahun',
-                isisilinder: 'isi_silinder', isicylinder: 'isi_silinder', cylinder: 'isi_silinder', cc: 'isi_silinder', silinder: 'isi_silinder', kapasitas: 'isi_silinder',
-                warnakendaraan: 'warna_kendaraan', warna: 'warna_kendaraan', color: 'warna_kendaraan', warnaunit: 'warna_kendaraan',
-                warnatnkb: 'warna_tnkb', warnaplat: 'warna_tnkb',
-                bbm: 'bbm', namabbm: 'bbm', jenisbbm: 'bbm', bahanbakar: 'bbm', fuel: 'bbm',
-                norangka: 'no_rangka', rangka: 'no_rangka', noka: 'no_rangka', nomorrangka: 'no_rangka', chassis: 'no_rangka', nochassis: 'no_rangka', vin: 'no_rangka',
-                nomesin: 'no_mesin', mesin: 'no_mesin', nosin: 'no_mesin', nomormesin: 'no_mesin', engine: 'no_mesin', noengine: 'no_mesin',
-                nobpkb: 'no_bpkb', bpkb: 'no_bpkb', nomorbpkb: 'no_bpkb',
-                nostnk: 'no_stnk', stnk: 'no_stnk', nomorstnk: 'no_stnk',
-                nofaktur: 'no_faktur', faktur: 'no_faktur', nomorfaktur: 'no_faktur',
-                tanggalfaktur: 'tanggal_faktur', tglfaktur: 'tanggal_faktur',
-                tanggalstnk: 'tanggal_stnk', tglstnk: 'tanggal_stnk', masaberlakustnk: 'tanggal_stnk',
-                tanggaldaftar: 'tanggal_daftar', tgldaftar: 'tanggal_daftar', tglpendaftaran: 'tanggal_daftar', tanggalpendaftaran: 'tanggal_daftar',
-                tglregistrasi: 'tanggal_daftar', tanggalregistrasi: 'tanggal_daftar', tglgolive: 'tanggal_daftar', tglkontrak: 'tanggal_daftar', tanggalkontrak: 'tanggal_daftar',
-                apm: 'apm', atpm: 'apm'
-            };
+            if (/^(NAMA|NAMA_PEMILIK|PEMILIK|NAMA_LENGKAP|CUSTOMER|NAMA_CUSTOMER|DEBITUR|NAMA_DEBITUR|NASABAH|NAMA_NASABAH|NAMA_STNK|NAMA_BPKB|ATAS_NAMA)$/.test(clean) ||
+                clean.includes('NAMA_PEMILIK') || clean.includes('NAMA_DEBITUR') || clean.includes('NAMA_CUSTOMER')) {
+                return 'nama_pemilik';
+            }
 
-            if (exactMap[clean]) return exactMap[clean];
+            if (/^(KTP|NO_KTP|NOMOR_KTP|NIK|NO_NIK|NOMOR_NIK|IDENTITAS|NO_IDENTITAS|SIM|NPWP)$/.test(clean) ||
+                clean.includes('NO_KTP') || clean.includes('NO_NIK')) {
+                return 'no_ktp';
+            }
 
-            const partialRules = [
-                { field: 'tanggal_faktur', keys: ['tglfaktur', 'tanggalfaktur', 'invoicedate'] },
-                { field: 'tanggal_stnk', keys: ['tglstnk', 'tanggalstnk', 'berlakustnk', 'stnkdate'] },
-                { field: 'tanggal_daftar', keys: ['tgldaftar', 'tanggaldaftar', 'tglregistrasi', 'tanggalregistrasi', 'tglpendaftaran', 'tanggalpendaftaran', 'golive', 'tglkontrak', 'tanggalkontrak'] },
-                { field: 'warna_tnkb', keys: ['warnatnkb', 'warnaplat', 'tnkb'] },
-                { field: 'no_bpkb', keys: ['bpkb'] },
-                { field: 'no_stnk', keys: ['stnk'] },
-                { field: 'no_faktur', keys: ['faktur', 'invoice'] },
-                { field: 'no_rangka', keys: ['rangka', 'noka', 'chassis', 'frame'] },
-                { field: 'no_mesin', keys: ['mesin', 'nosin', 'engine'] },
-                { field: 'plat_nomor', keys: ['nopol', 'plat', 'polisi', 'license'] },
-                { field: 'no_ktp', keys: ['ktp', 'nik', 'identitas'] },
-                { field: 'no_hp', keys: ['nohp', 'telp', 'telepon', 'telpon', 'handphone', 'phone', 'mobile', 'whatsapp', 'nowa', 'msisdn', 'mssdn', 'kontak'] },
-                { field: 'email', keys: ['email', 'mail'] },
-                { field: 'pekerjaan', keys: ['pekerjaan', 'profesi', 'occupation', 'job'] },
-                { field: 'alamat', keys: ['alamat', 'address', 'domisili'] },
-                { field: 'isi_silinder', keys: ['silinder', 'cylinder', 'kapasitas', 'isicc', 'cckendaraan'] },
-                { field: 'bbm', keys: ['bbm', 'bahanbakar', 'fuel'] },
-                { field: 'warna_kendaraan', keys: ['warna', 'color', 'colour'] },
-                { field: 'tahun', keys: ['tahun', 'year'] },
-                { field: 'merk', keys: ['merk', 'merek', 'brand'] },
-                { field: 'tipe', keys: ['tipe', 'type', 'model'] },
-                { field: 'apm', keys: ['apm', 'atpm', 'agenpemegang'] },
-                { field: 'nama_pemilik', keys: ['namapemilik', 'namanasabah', 'namadebitur', 'namacustomer', 'pemilik', 'debitur', 'nasabah', 'owner'] }
-            ];
+            if (/^(HP|NO_HP|NOMOR_HP|TELP|NO_TELP|TELEPON|NO_TELEPON|WA|NO_WA|WHATSAPP|HANDPHONE|PHONE|MOBILE|KONTAK|NO_KONTAK)$/.test(clean) ||
+                clean.includes('NO_HP') || clean.includes('TELEPON') || clean.includes('HANDPHONE')) {
+                return 'no_hp';
+            }
 
-            for (const rule of partialRules) {
-                if (rule.keys.some(k => clean.includes(k))) {
-                    return rule.field;
-                }
+            if (/^(EMAIL|E_MAIL|ALAMAT_EMAIL|SURAT_ELEKTRONIK)$/.test(clean) || clean.includes('EMAIL')) {
+                return 'email';
+            }
+
+            if (/^(PEKERJAAN|PROFESI|JABATAN|BIDANG_USAHA|USAHA|JOB|OCCUPATION)$/.test(clean) || clean.includes('PEKERJAAN')) {
+                return 'pekerjaan';
+            }
+
+            if (/^(ALAMAT|ALAMAT_LENGKAP|ALAMAT_PEMILIK|ALAMAT_STNK|ALAMAT_KTP|DOMISILI|ALAMAT_DOMISILI|ADDRESS)$/.test(clean) ||
+                clean.startsWith('ALAMAT_')) {
+                return 'alamat';
+            }
+
+            if (/^(MERK|MEREK|BRAND|MERK_KENDARAAN|MEREK_KENDARAAN|PABRIKAN)$/.test(clean) ||
+                clean.includes('MERK') || clean.includes('MEREK')) {
+                return 'merk';
+            }
+
+            if (/^(TIPE|TYPE|MODEL|VARIAN|SERI|TIPE_KENDARAAN|TYPE_KENDARAAN|MODEL_KENDARAAN|UNIT|NAMA_UNIT)$/.test(clean) ||
+                clean.includes('TIPE') || clean.includes('MODEL_KENDARAAN')) {
+                return 'tipe';
+            }
+
+            if (/^(TAHUN|THN|TAHUN_PEMBUATAN|TAHUN_RAKIT|THN_BUAT|THN_RAKIT|YEAR|TAHUN_KENDARAAN)$/.test(clean) ||
+                clean.startsWith('TAHUN_') || clean.startsWith('THN_')) {
+                return 'tahun';
+            }
+
+            if (/^(CC|ISI_SILINDER|SILINDER|KAPASITAS_MESIN|DAYA|ISI_SLD|SLD)$/.test(clean) ||
+                clean.includes('SILINDER')) {
+                return 'isi_silinder';
+            }
+
+            if (/^(WARNA|WARNA_KENDARAAN|WARNA_UNIT|COLOR|COLOUR)$/.test(clean) ||
+                clean === 'WARNA_KENDARAAN') {
+                return 'warna_kendaraan';
+            }
+
+            if (/^(WARNA_TNKB|WARNA_PLAT|TNKB_WARNA)$/.test(clean) || clean.includes('WARNA_TNKB')) {
+                return 'warna_tnkb';
+            }
+
+            if (/^(BBM|BAHAN_BAKAR|JENIS_BBM|FUEL)$/.test(clean) || clean.includes('BAHAN_BAKAR')) {
+                return 'bbm';
+            }
+
+            if (/^(APM|ATPM|PEMEGANG_MEREK|AGEN_PEMEGANG_MEREK|DISTRIBUTOR)$/.test(clean) || clean.includes('APM')) {
+                return 'apm';
+            }
+
+            if (/^(NO_RANGKA|NOMOR_RANGKA|RANGKA|NOKA|NO_KA|VIN|CHASSIS|NO_CHASSIS)$/.test(clean) ||
+                clean.includes('RANGKA') || clean.includes('CHASSIS')) {
+                return 'no_rangka';
+            }
+
+            if (/^(NO_MESIN|NOMOR_MESIN|MESIN|NOSIN|NO_SIN|ENGINE|NO_ENGINE)$/.test(clean) ||
+                clean.includes('MESIN') || clean.includes('ENGINE')) {
+                return 'no_mesin';
+            }
+
+            if (/^(NO_BPKB|NOMOR_BPKB|BPKB)$/.test(clean) || clean.includes('NO_BPKB') || clean === 'BPKB') {
+                return 'no_bpkb';
+            }
+
+            if (/^(NO_STNK|NOMOR_STNK|STNK)$/.test(clean) || clean.includes('NO_STNK') || clean === 'STNK') {
+                return 'no_stnk';
+            }
+
+            if (/^(NO_FAKTUR|NOMOR_FAKTUR|FAKTUR)$/.test(clean) || clean.includes('NO_FAKTUR') || clean === 'FAKTUR') {
+                return 'no_faktur';
+            }
+
+            if (/^(TGL_FAKTUR|TANGGAL_FAKTUR)$/.test(clean) || (clean.includes('FAKTUR') && (clean.includes('TGL') || clean.includes('TANGGAL')))) {
+                return 'tanggal_faktur';
+            }
+
+            if (/^(TGL_STNK|TANGGAL_STNK|MASA_BERLAKU_STNK|BERLAKU_STNK|PAJAK|TGL_PAJAK|TANGGAL_PAJAK)$/.test(clean) ||
+                (clean.includes('STNK') && (clean.includes('TGL') || clean.includes('TANGGAL') || clean.includes('BERLAKU')))) {
+                return 'tanggal_stnk';
+            }
+
+            if (/^(TGL_DAFTAR|TANGGAL_DAFTAR|TGL_REG|TANGGAL_REG|TGL_REGISTRASI|TANGGAL_REGISTRASI|TANGGAL)$/.test(clean) ||
+                clean.includes('DAFTAR') || clean.includes('REGISTRASI')) {
+                return 'tanggal_daftar';
             }
 
             return null;
         }
 
-        const WARNA_KEYWORDS_RE = /\b(HITAM|PUTIH|SILVER|ABU|MERAH|BIRU|KUNING|COKLAT|HIJAU|ORANYE|ORANGE|UNGU|GOLD|GREY|GRAY|BLACK|WHITE|METALIK|METALLIC|MUTIARA|MIKA|BRONZE|MAROON|CREAM)\b/i;
-        const TIPE_MODEL_RE = /\b(AVANZA|XENIA|BRIO|JAZZ|CIVIC|FORTUNER|INNOVA|PAJERO|OUTLANDER|CALYA|SIGRA|AGYA|AYLA|ERTIGA|XPANDER|RUSH|TERIOS|HRV|HR-V|CRV|CR-V|BRV|BR-V|YARIS|ALPHARD|VELLFIRE|BEAT|VARIO|SCOOPY|NMAX|PCX|AEROX|LEXI|MIO|VIXION|KLX|CRF|SATRIA|SONIC|REVO|SUPRA|CVT|M\/T|A\/T|MT|AT|CKD|GLX|EXCEED|SATYA|SPORT|LUX|VELOZ|RAIZE|ROCKY|IGNIS|BALENO|SWIFT|KARIMUN|APV|GRAND\s*MAX|LUXIO|LIVINA|EVALIA|MARCH|JUKE|X-TRAIL|SERENA|MAZDA2|CX-5|CX-3|MIRAGE|STRADA|TRITON|L300|CANTER|HILUX|HIACE|KIJANG|CAMRY|COROLLA|VIOS|SIENTA|MOBILIO|FREED|CITY|ACCORD|ODYSSEY)\b/i;
-        const ALAMAT_KEYWORDS_RE = /\b(JL\.?|JALAN|DESA|KEL\.?|KELURAHAN|KEC\.?|KECAMATAN|RT\.?|RW\.?|DSN\.?|DUSUN|GG\.?|GANG|KOMP\.?|KOMPLEK|BLOK|KAB\.?|KABUPATEN|KOTA|PROV\.?|PROVINSI|NO\.\s*\d+)\b/i;
-
-        function deteksiPeranKolomDariIsi(rows, startRow, maxCols, lockedColMap = {}, preUsedRoles = new Set()) {
-            const sampleLimit = Math.min(rows.length, startRow + 60);
-            const colScores = Array.from({ length: maxCols }, () => ({
-                plat_nomor: 0,
-                no_rangka: 0,
-                no_mesin: 0,
-                tahun: 0,
-                merk: 0,
-                warna_kendaraan: 0,
-                no_ktp: 0,
-                no_hp: 0,
-                tipe: 0,
-                alamat: 0,
-                nama_pemilik: 0,
-                nonEmpty: 0
-            }));
-
-            for (let r = startRow; r < sampleLimit; r++) {
-                const row = rows[r];
-                if (!row) continue;
-                for (let c = 0; c < maxCols; c++) {
-                    if (lockedColMap[c]) continue;
-                    const raw = row[c] !== undefined && row[c] !== null ? String(row[c]).trim() : '';
-                    if (!raw || raw === '-' || raw === '0') continue;
-
-                    const sc = colScores[c];
-                    sc.nonEmpty++;
-                    const up = raw.toUpperCase();
-                    const compact = up.replace(/\s+/g, '');
-
-                    if (/^[A-Z]{1,2}\s*\d{1,4}\s*[A-Z]{1,3}$/.test(up) && compact.length >= 4 && compact.length <= 10) {
-                        sc.plat_nomor += 5;
-                    }
-                    else if (/^(199\d|20[0-3]\d)$/.test(compact)) {
-                        sc.tahun += 5;
-                    }
-                    else if (/^\d{16}$/.test(compact)) {
-                        sc.no_ktp += 5;
-                    }
-                    else if (/^(\+?62|0)8\d{7,12}$/.test(compact.replace(/[-()]/g, ''))) {
-                        sc.no_hp += 5;
-                    }
-                    else if (BRAND_KENDARAAN_SET.has(up.replace(/[^A-Z]/g, ''))) {
-                        sc.merk += 5;
-                    }
-                    else if (/^[A-HJ-NPR-Z0-9]{17}$/.test(compact) && /[A-Z]/.test(compact) && /\d/.test(compact)) {
-                        sc.no_rangka += 6;
-                    }
-                    else if (/^[A-Z0-9-]{7,15}$/.test(up) && /[A-Z]/.test(up) && /\d/.test(up)) {
-                        sc.no_mesin += 4;
-                    }
-                    else if (WARNA_KEYWORDS_RE.test(up) && up.length <= 35) {
-                        sc.warna_kendaraan += 4;
-                    }
-                    else if (TIPE_MODEL_RE.test(up) || (/[A-Z]/.test(up) && /\d/.test(up) && up.includes(' '))) {
-                        sc.tipe += 4;
-                    }
-                    else if (ALAMAT_KEYWORDS_RE.test(up) || up.length > 45) {
-                        sc.alamat += 3;
-                    }
-                    else if (/^[A-Z\s.,'`()/&-]{3,55}$/.test(up) && !/\d/.test(up)) {
-                        if (CORPORATE_LEASING_RE.test(up)) {
-                            sc.nama_pemilik -= 4;
-                        } else {
-                            sc.nama_pemilik += 3;
-                        }
-                    }
-                }
-            }
-
-            const assignedRoleByCol = { ...lockedColMap };
+        function deteksiPeranKolomDariIsi(rows, startRow, maxCols, lockedColMap, preUsedRoles) {
+            const finalMap = { ...lockedColMap };
             const usedRoles = new Set(preUsedRoles);
-            const priorityRoles = [
-                'plat_nomor', 'no_rangka', 'no_mesin', 'tahun', 'merk',
-                'warna_kendaraan', 'no_ktp', 'no_hp', 'tipe', 'alamat', 'nama_pemilik'
-            ];
+            const sampleLimit = Math.min(rows.length, startRow + 40);
 
-            for (const role of priorityRoles) {
-                if (usedRoles.has(role)) continue;
-                let bestCol = -1;
-                let bestScore = 0;
-                for (let c = 0; c < maxCols; c++) {
-                    if (assignedRoleByCol[c]) continue;
-                    const sc = colScores[c];
-                    if (sc.nonEmpty === 0) continue;
-                    const score = sc[role];
-                    if (score > bestScore && score >= Math.max(3, sc.nonEmpty * 1.2)) {
-                        bestScore = score;
-                        bestCol = c;
-                    }
+            const rePlat = /^[A-Z]{1,2}\s*\d{1,4}\s*[A-Z]{0,3}$/;
+            const reNik = /^\d{16}$/;
+            const reHp = /^(?:\+?62|0)8\d{7,12}$/;
+            const reVin = /^[A-HJ-NPR-Z0-9]{17}$/;
+            const reTahun = /^(?:19[7-9]\d|20[0-3]\d)$/;
+
+            for (let c = 0; c < maxCols; c++) {
+                if (finalMap[c]) continue;
+
+                let platScore = 0, nikScore = 0, hpScore = 0, vinScore = 0, yearScore = 0, brandScore = 0, nonEmpty = 0;
+
+                for (let r = startRow; r < sampleLimit; r++) {
+                    const row = rows[r];
+                    if (!row || row[c] === undefined || row[c] === null) continue;
+                    const val = String(row[c]).trim().toUpperCase();
+                    if (!val || NILAI_PLACEHOLDER_SET.has(val)) continue;
+                    nonEmpty++;
+
+                    const compact = val.replace(/\s+/g, '');
+                    if (rePlat.test(val) && /\d/.test(val) && /[A-Z]/.test(val)) platScore++;
+                    if (reNik.test(compact)) nikScore++;
+                    if (reHp.test(compact)) hpScore++;
+                    if (reVin.test(compact) && /[A-Z]/.test(compact) && /\d/.test(compact)) vinScore++;
+                    if (reTahun.test(compact)) yearScore++;
+                    if (BRAND_KENDARAAN_SET.has(compact) || cariKatalogModel(val)) brandScore++;
                 }
-                if (bestCol !== -1) {
-                    assignedRoleByCol[bestCol] = role;
-                    usedRoles.add(role);
+
+                if (nonEmpty === 0) continue;
+                const threshold = Math.max(1, Math.floor(nonEmpty * 0.4));
+
+                if (!usedRoles.has('plat_nomor') && platScore >= threshold) {
+                    finalMap[c] = 'plat_nomor';
+                    usedRoles.add('plat_nomor');
+                } else if (!usedRoles.has('no_ktp') && nikScore >= threshold) {
+                    finalMap[c] = 'no_ktp';
+                    usedRoles.add('no_ktp');
+                } else if (!usedRoles.has('no_hp') && hpScore >= threshold) {
+                    finalMap[c] = 'no_hp';
+                    usedRoles.add('no_hp');
+                } else if (!usedRoles.has('no_rangka') && vinScore >= threshold) {
+                    finalMap[c] = 'no_rangka';
+                    usedRoles.add('no_rangka');
+                } else if (!usedRoles.has('tahun') && yearScore >= threshold) {
+                    finalMap[c] = 'tahun';
+                    usedRoles.add('tahun');
+                } else if (!usedRoles.has('merk') && brandScore >= threshold) {
+                    finalMap[c] = 'merk';
+                    usedRoles.add('merk');
                 }
             }
 
-            return assignedRoleByCol;
+            return finalMap;
         }
 
-        // PARSER 1: EXCEL / CSV
+        function formatPlatNomorSpasi(rawPlat) {
+            if (!rawPlat) return '';
+            const clean = String(rawPlat).toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const m = clean.match(/^([A-Z]{1,2})(\d{1,4})([A-Z]{0,3})$/);
+            if (m) {
+                return [m[1], m[2], m[3]].filter(Boolean).join(' ');
+            }
+            return String(rawPlat).trim().toUpperCase().replace(/\s+/g, ' ');
+        }
+
+        function normalisasiData(rawObj) {
+            const src = rawObj || {};
+            const getStr = (k) => {
+                const v = src[k];
+                if (v === undefined || v === null) return '';
+                const s = String(v).trim();
+                return s;
+            };
+
+            const rawPlat = getStr('plat_nomor') || getStr('nopol');
+            const platFormatted = formatPlatNomorSpasi(rawPlat);
+            const nopolCompact = platFormatted.replace(/\s+/g, '').toUpperCase();
+
+            const merkRaw = getStr('merk');
+            const tipeRaw = getStr('tipe');
+            const apmRaw = getStr('apm');
+            const ccRaw = getStr('isi_silinder').replace(/[^0-9]/g, '');
+
+            const det = deteksiMerekTipeDanApm(merkRaw, tipeRaw, apmRaw, ccRaw);
+
+            const cleanCode = (val) => String(val || '').trim().toUpperCase().replace(/\s+/g, '');
+
+            return {
+                nopol: nopolCompact,
+                plat_nomor: platFormatted,
+                nama_pemilik: getStr('nama_pemilik').toUpperCase(),
+                no_ktp: cleanCode(getStr('no_ktp')),
+                email: getStr('email').toUpperCase(),
+                no_hp: cleanCode(getStr('no_hp')),
+                pekerjaan: internStr(getStr('pekerjaan').toUpperCase()),
+                alamat: getStr('alamat').toUpperCase(),
+                merk: internStr(det.merk),
+                tipe: internStr(det.tipe),
+                tahun: internStr(getStr('tahun').replace(/[^0-9]/g, '').slice(0, 4)),
+                isi_silinder: internStr(ccRaw),
+                warna_kendaraan: internStr(getStr('warna_kendaraan').toUpperCase()),
+                warna_tnkb: internStr(getStr('warna_tnkb').toUpperCase()),
+                bbm: internStr(getStr('bbm').toUpperCase()),
+                no_rangka: cleanCode(getStr('no_rangka')),
+                no_mesin: cleanCode(getStr('no_mesin')),
+                no_bpkb: cleanCode(getStr('no_bpkb')),
+                no_stnk: cleanCode(getStr('no_stnk')),
+                no_faktur: cleanCode(getStr('no_faktur')),
+                tanggal_faktur: internStr(getStr('tanggal_faktur')),
+                tanggal_stnk: internStr(getStr('tanggal_stnk')),
+                tanggal_daftar: internStr(getStr('tanggal_daftar')),
+                apm: internStr(det.apm)
+            };
+        }
+
+        // Ekstraksi Teks Bebas (PDF / Hasil OCR Gambar) ke 23 Field Standar
+        function ekstrasTeksKeObjek(rawText) {
+            const text = String(rawText || '').replace(/\r/g, '\n');
+            const upper = text.toUpperCase();
+
+            const ambilRegex = (patterns) => {
+                for (const re of patterns) {
+                    const m = upper.match(re);
+                    if (m && m[1]) {
+                        const val = m[1].trim().replace(/^[:=\-\s]+|[:=\-\s]+$/g, '');
+                        if (val && val.length >= 2) return val;
+                    }
+                }
+                return '';
+            };
+
+            let plat = ambilRegex([
+                /(?:NO\.?\s*POLISI|NOPOL|NO\.?\s*REGISTRASI|NRKB|PLAT\s*NOMOR)\s*[:=\-]?\s*([A-Z]{1,2}\s*\d{1,4}\s*[A-Z]{1,3})/
+            ]);
+            if (!plat) {
+                const mPlatBebas = upper.match(/\b([A-Z]{1,2}\s+\d{3,4}\s+[A-Z]{1,3})\b/);
+                if (mPlatBebas) plat = mPlatBebas[1];
+            }
+
+            const nama = ambilRegex([
+                /(?:NAMA\s*PEMILIK|ATAS\s*NAMA|NAMA)\s*[:=\-]?\s*([A-Z0-9\s.,'()-]{3,55})(?:\n|ALAMAT|NIK|NO\.?\s*KTP|MERK)/
+            ]);
+            const ktp = ambilRegex([
+                /(?:NO\.?\s*KTP|NIK|NO\.?\s*IDENTITAS)\s*[:=\-]?\s*(\d{16})/
+            ]);
+            const alamat = ambilRegex([
+                /(?:ALAMAT)\s*[:=\-]?\s*([A-Z0-9\s.,\/\-]{5,120})(?:\n|MERK|MEREK|TYPE|TIPE|TAHUN)/
+            ]);
+            const merk = ambilRegex([
+                /(?:MERK|MEREK)\s*[:=\-]?\s*([A-Z0-9\s\-]{2,30})(?:\n|TYPE|TIPE|JENIS|MODEL|TAHUN)/
+            ]);
+            const tipe = ambilRegex([
+                /(?:TYPE|TIPE|MODEL)\s*[:=\-]?\s*([A-Z0-9\s\-\/\.]{2,40})(?:\n|JENIS|TAHUN|WARNA|ISI)/
+            ]);
+            const tahun = ambilRegex([
+                /(?:TAHUN\s*PEMBUATAN|TAHUN\s*RAKIT|TAHUN)\s*[:=\-]?\s*((?:19|20)\d{2})/
+            ]);
+            const cc = ambilRegex([
+                /(?:ISI\s*SILINDER|SILINDER|DAYA\s*LISTRIK)\s*[:=\-]?\s*(\d{2,5})/
+            ]);
+            const warna = ambilRegex([
+                /(?:WARNA\s*KB|WARNA\s*KENDARAAN|WARNA)\s*[:=\-]?\s*([A-Z\s\-]{3,25})(?:\n|BAHAN|BBM|TAHUN|NO)/
+            ]);
+            const warnaTnkb = ambilRegex([
+                /(?:WARNA\s*TNKB)\s*[:=\-]?\s*([A-Z\s]{3,15})/
+            ]);
+            const bbm = ambilRegex([
+                /(?:BAHAN\s*BAKAR|BBM)\s*[:=\-]?\s*([A-Z0-9\s]{3,20})(?:\n|WARNA|TAHUN|NO)/
+            ]);
+            const noRangka = ambilRegex([
+                /(?:NO\.?\s*RANGKA|NIK\/VIN|VIN|NO\.?\s*CHASSIS)\s*[:=\-]?\s*([A-Z0-9]{10,20})/
+            ]);
+            const noMesin = ambilRegex([
+                /(?:NO\.?\s*MESIN|NO\.?\s*ENGINE)\s*[:=\-]?\s*([A-Z0-9\-]{6,20})/
+            ]);
+            const noBpkb = ambilRegex([
+                /(?:NO\.?\s*BPKB|NOMOR\s*BPKB)\s*[:=\-]?\s*([A-Z0-9\-]{6,20})/
+            ]);
+            const noStnk = ambilRegex([
+                /(?:NO\.?\s*STNK|NOMOR\s*STNK)\s*[:=\-]?\s*([A-Z0-9\-]{6,20})/
+            ]);
+            const noHp = ambilRegex([
+                /(?:NO\.?\s*HP|TELP|TELEPON|WA)\s*[:=\-]?\s*((?:\+?62|0)8\d{7,12})/
+            ]);
+
+            return normalisasiData({
+                plat_nomor: plat,
+                nama_pemilik: nama,
+                no_ktp: ktp,
+                no_hp: noHp,
+                alamat: alamat,
+                merk: merk,
+                tipe: tipe,
+                tahun: tahun,
+                isi_silinder: cc,
+                warna_kendaraan: warna,
+                warna_tnkb: warnaTnkb,
+                bbm: bbm,
+                no_rangka: noRangka,
+                no_mesin: noMesin,
+                no_bpkb: noBpkb,
+                no_stnk: noStnk
+            });
+        }
+
+        // =========================================================================
+        // 🚀 ZERO-RAM DIRECT ZIP STREAMING & PACKED STRING TABLE (ANTI-CRASH 200MB+ DI HP)
+        // =========================================================================
+        class PackedStringTable {
+            constructor(initialBytes = 4 * 1024 * 1024, initialOffsets = 65536) {
+                this.buf = new Uint8Array(initialBytes);
+                this.offsets = new Uint32Array(initialOffsets);
+                this.offsets[0] = 0;
+                this.count = 0;
+                this.byteLen = 0;
+                this.encoder = new TextEncoder();
+                this.decoder = new TextDecoder('utf-8');
+            }
+            push(str) {
+                const encoded = this.encoder.encode(str);
+                const neededBytes = this.byteLen + encoded.byteLength;
+                if (neededBytes > this.buf.byteLength) {
+                    let newCap = this.buf.byteLength * 2;
+                    while (newCap < neededBytes) newCap *= 2;
+                    const nextBuf = new Uint8Array(newCap);
+                    nextBuf.set(this.buf.subarray(0, this.byteLen));
+                    this.buf = nextBuf;
+                }
+                this.buf.set(encoded, this.byteLen);
+                this.byteLen = neededBytes;
+                this.count++;
+                if (this.count >= this.offsets.length) {
+                    const nextOffsets = new Uint32Array(this.offsets.length * 2);
+                    nextOffsets.set(this.offsets);
+                    this.offsets = nextOffsets;
+                }
+                this.offsets[this.count] = this.byteLen;
+            }
+            get(idx) {
+                if (idx < 0 || idx >= this.count) return '';
+                return this.decoder.decode(this.buf.subarray(this.offsets[idx], this.offsets[idx + 1]));
+            }
+            clear() {
+                this.buf = new Uint8Array(0);
+                this.offsets = new Uint32Array(0);
+                this.count = 0;
+                this.byteLen = 0;
+            }
+        }
+
+        // Membaca direktori file ZIP (.XLSX) langsung dari ujung File tanpa memuat 200 MB ke RAM!
+        async function bacaZipCentralDirectory(file) {
+            const tailStart = Math.max(0, file.size - 65557);
+            const tailBuf = new Uint8Array(await file.slice(tailStart, file.size).arrayBuffer());
+            const tailView = new DataView(tailBuf.buffer);
+
+            let eocdPos = -1;
+            for (let i = tailBuf.length - 22; i >= 0; i--) {
+                if (tailBuf[i] === 0x50 && tailBuf[i + 1] === 0x4b && tailBuf[i + 2] === 0x05 && tailBuf[i + 3] === 0x06) {
+                    eocdPos = i;
+                    break;
+                }
+            }
+            if (eocdPos === -1) {
+                throw new Error("Header arsip ZIP/XLSX tidak ditemukan.");
+            }
+
+            let cdSize = tailView.getUint32(eocdPos + 12, true);
+            let cdOffset = tailView.getUint32(eocdPos + 16, true);
+
+            // Dukungan ZIP64 jika ukuran/offset melebihi batas 32-bit
+            if ((cdOffset === 0xFFFFFFFF || cdSize === 0xFFFFFFFF) && eocdPos >= 20) {
+                if (tailView.getUint32(eocdPos - 20, true) === 0x07064b50) {
+                    const zip64EocdOffset = Number(tailView.getBigUint64(eocdPos - 12, true));
+                    const z64Buf = new Uint8Array(await file.slice(zip64EocdOffset, zip64EocdOffset + 56).arrayBuffer());
+                    const z64View = new DataView(z64Buf.buffer);
+                    if (z64View.getUint32(0, true) === 0x06064b50) {
+                        cdSize = Number(z64View.getBigUint64(40, true));
+                        cdOffset = Number(z64View.getBigUint64(48, true));
+                    }
+                }
+            }
+
+            const cdBuf = new Uint8Array(await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
+            const cdView = new DataView(cdBuf.buffer);
+            const nameDecoder = new TextDecoder('utf-8');
+            const entries = [];
+            let pos = 0;
+
+            while (pos + 46 <= cdBuf.length) {
+                if (cdView.getUint32(pos, true) !== 0x02014b50) break;
+
+                const compressionMethod = cdView.getUint16(pos + 10, true);
+                let compressedSize = cdView.getUint32(pos + 20, true);
+                let uncompressedSize = cdView.getUint32(pos + 24, true);
+                const nameLen = cdView.getUint16(pos + 28, true);
+                const extraLen = cdView.getUint16(pos + 30, true);
+                const commentLen = cdView.getUint16(pos + 32, true);
+                let localHeaderOffset = cdView.getUint32(pos + 42, true);
+
+                const name = nameDecoder.decode(cdBuf.subarray(pos + 46, pos + 46 + nameLen));
+
+                if (extraLen > 0 && (uncompressedSize === 0xFFFFFFFF || compressedSize === 0xFFFFFFFF || localHeaderOffset === 0xFFFFFFFF)) {
+                    let ePos = pos + 46 + nameLen;
+                    const eEnd = ePos + extraLen;
+                    while (ePos + 4 <= eEnd) {
+                        const tag = cdView.getUint16(ePos, true);
+                        const sz = cdView.getUint16(ePos + 2, true);
+                        if (tag === 0x0001) {
+                            let valPos = ePos + 4;
+                            if (uncompressedSize === 0xFFFFFFFF && valPos + 8 <= ePos + 4 + sz) {
+                                uncompressedSize = Number(cdView.getBigUint64(valPos, true));
+                                valPos += 8;
+                            }
+                            if (compressedSize === 0xFFFFFFFF && valPos + 8 <= ePos + 4 + sz) {
+                                compressedSize = Number(cdView.getBigUint64(valPos, true));
+                                valPos += 8;
+                            }
+                            if (localHeaderOffset === 0xFFFFFFFF && valPos + 8 <= ePos + 4 + sz) {
+                                localHeaderOffset = Number(cdView.getBigUint64(valPos, true));
+                            }
+                            break;
+                        }
+                        ePos += 4 + sz;
+                    }
+                }
+
+                entries.push({
+                    name,
+                    compressionMethod,
+                    compressedSize,
+                    uncompressedSize,
+                    localHeaderOffset
+                });
+
+                pos += 46 + nameLen + extraLen + commentLen;
+            }
+
+            return entries;
+        }
+
+        async function bukaStreamEntryZip(file, entry) {
+            const lhBuf = new Uint8Array(await file.slice(entry.localHeaderOffset, entry.localHeaderOffset + 30).arrayBuffer());
+            const lhView = new DataView(lhBuf.buffer);
+            if (lhView.getUint32(0, true) !== 0x04034b50) {
+                throw new Error(`Local header korup untuk ${entry.name}`);
+            }
+            const lNameLen = lhView.getUint16(26, true);
+            const lExtraLen = lhView.getUint16(28, true);
+            const dataStart = entry.localHeaderOffset + 30 + lNameLen + lExtraLen;
+            const rawStream = file.slice(dataStart, dataStart + entry.compressedSize).stream();
+
+            if (entry.compressionMethod === 8) {
+                return rawStream.pipeThrough(new DecompressionStream('deflate-raw'));
+            }
+            if (entry.compressionMethod === 0) {
+                return rawStream;
+            }
+            throw new Error(`Metode kompresi ZIP (${entry.compressionMethod}) tidak didukung.`);
+        }
+
+        // PARSER 1: EXCEL / CSV (OTOMATIS MODE STREAMING UNTUK FILE BESAR > 8 MB SEPERTI 186 MB+)
+        function excelColToIndex(cellRef) {
+            if (!cellRef) return -1;
+            let col = 0;
+            for (let i = 0; i < cellRef.length; i++) {
+                const code = cellRef.charCodeAt(i);
+                if (code >= 65 && code <= 90) {
+                    col = col * 26 + (code - 64);
+                } else if (code >= 97 && code <= 122) {
+                    col = col * 26 + (code - 96);
+                } else {
+                    break;
+                }
+            }
+            return col - 1;
+        }
+
+        function decodeXmlEntities(str) {
+            if (!str) return '';
+            if (str.indexOf('&') === -1 && str.indexOf('_x00') === -1) return str;
+            return str
+                .replace(/&amp;/g, '&')
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&quot;/g, '"')
+                .replace(/&apos;/g, "'")
+                .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+                .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+                .replace(/_x000D_/gi, ' ')
+                .replace(/_x000A_/gi, ' ');
+        }
+
+        function ekstrakTeksDariSiXml(siInnerXml) {
+            const tanpaPhonetic = siInnerXml.indexOf('<rPh') !== -1
+                ? siInnerXml.replace(/<rPh[\s\S]*?<\/rPh>/g, '')
+                : siInnerXml;
+            let hasil = '';
+            const tRegex = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+            let m;
+            while ((m = tRegex.exec(tanpaPhonetic)) !== null) {
+                hasil += m[1];
+            }
+            return decodeXmlEntities(hasil);
+        }
+
+        function parseBarisXmlSheet(rowInnerXml, sharedStringsTable) {
+            const rowArr = [];
+            let seqCol = 0;
+            const cellRegex = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+            let cm;
+
+            while ((cm = cellRegex.exec(rowInnerXml)) !== null) {
+                const attrs = cm[1] || '';
+                const inner = cm[2] || '';
+
+                const refMatch = /\br="([A-Za-z]+\d+)"/.exec(attrs);
+                const colIdx = refMatch ? excelColToIndex(refMatch[1]) : seqCol;
+                seqCol = colIdx + 1;
+
+                if (!inner || colIdx < 0) continue;
+
+                const typeMatch = /\bt="([^"]+)"/.exec(attrs);
+                const cellType = typeMatch ? typeMatch[1] : '';
+                let val = '';
+
+                if (cellType === 's') {
+                    const vMatch = /<v>(\d+)<\/v>/.exec(inner);
+                    if (vMatch) {
+                        const sIdx = parseInt(vMatch[1], 10);
+                        val = sharedStringsTable.get(sIdx);
+                    }
+                } else if (cellType === 'inlineStr') {
+                    val = ekstrakTeksDariSiXml(inner);
+                } else {
+                    const vMatch = /<v>([\s\S]*?)<\/v>/.exec(inner);
+                    if (vMatch) {
+                        val = decodeXmlEntities(vMatch[1]);
+                    }
+                }
+
+                if (val !== '') {
+                    rowArr[colIdx] = val;
+                }
+            }
+            return rowArr;
+        }
+
+        function konversiBarisKeObjekTerpetakan(rowArray, maxCols, finalColMap) {
+            if (!rowArray || rowArray.length === 0) return null;
+            const rowObj = {};
+            let hasAnyData = false;
+
+            for (let j = 0; j < maxCols; j++) {
+                if (rowArray[j] === undefined || rowArray[j] === null) continue;
+                const valStr = String(rowArray[j]).trim();
+                if (valStr === '') continue;
+
+                const fieldKey = finalColMap[j];
+                if (fieldKey && fieldKey !== '__IGNORE__') {
+                    if (fieldKey.startsWith('tanggal_') && /^\d{5}(\.\d+)?$/.test(valStr)) {
+                        const serial = Math.floor(parseFloat(valStr));
+                        if (serial >= 20000 && serial <= 70000) {
+                            const dt = new Date(Math.round((serial - 25569) * 86400 * 1000));
+                            if (!isNaN(dt.getTime())) {
+                                rowObj[fieldKey] = dt.toISOString().slice(0, 10);
+                                hasAnyData = true;
+                                continue;
+                            }
+                        }
+                    }
+                    rowObj[fieldKey] = valStr;
+                    hasAnyData = true;
+                }
+            }
+
+            if (!hasAnyData) return null;
+            const norm = normalisasiData(rowObj);
+            if (norm.nopol || norm.plat_nomor || norm.nama_pemilik || norm.no_rangka || norm.no_ktp || norm.no_mesin || norm.no_bpkb || norm.no_stnk || norm.no_hp || norm.merk || norm.tipe) {
+                return norm;
+            }
+            return null;
+        }
+
+        function buatPemetaKolomDariSampel(sampleRows) {
+            let maxCols = 0;
+            for (let r = 0; r < sampleRows.length; r++) {
+                if (sampleRows[r] && sampleRows[r].length > maxCols) {
+                    maxCols = sampleRows[r].length;
+                }
+            }
+
+            let headerRowIdx = 0;
+            let maxHeaderMatches = 0;
+            for (let r = 0; r < Math.min(15, sampleRows.length); r++) {
+                if (!sampleRows[r]) continue;
+                let matches = 0;
+                for (const cell of sampleRows[r]) {
+                    if (cell === null || cell === undefined) continue;
+                    const mapped = petakanHeaderKeField(cell);
+                    if (mapped && mapped !== '__IGNORE__') matches++;
+                }
+                if (matches > maxHeaderMatches) {
+                    maxHeaderMatches = matches;
+                    headerRowIdx = r;
+                }
+            }
+
+            const rawHeaders = Array.from({ length: maxCols }, (_, idx) =>
+                String((sampleRows[headerRowIdx] && sampleRows[headerRowIdx][idx]) || '').trim()
+            );
+
+            const lockedColMap = {};
+            const preUsedRoles = new Set();
+
+            if (maxHeaderMatches >= 1) {
+                for (let c = 0; c < maxCols; c++) {
+                    const mappedField = petakanHeaderKeField(rawHeaders[c]);
+                    if (mappedField === '__IGNORE__') {
+                        lockedColMap[c] = '__IGNORE__';
+                    } else if (mappedField && !preUsedRoles.has(mappedField)) {
+                        lockedColMap[c] = mappedField;
+                        preUsedRoles.add(mappedField);
+                    }
+                }
+            }
+
+            const startDataRow = maxHeaderMatches >= 1 ? headerRowIdx + 1 : 0;
+            const finalColMap = deteksiPeranKolomDariIsi(sampleRows, startDataRow, maxCols, lockedColMap, preUsedRoles);
+
+            return { maxCols, rawHeaders, startDataRow, finalColMap };
+        }
+
+        // STREAMING XLSX READER ZERO-RAM (MEMBACA LANGSUNG DARI FILE.SLICE() TANPA LOAD 200 MB KE RAM)
+        async function bacaXlsxStreamingBesar(file, onFlushBatch) {
+            const useNativeStream = typeof DecompressionStream !== 'undefined';
+            log(`🚀 Mengaktifkan Zero-RAM Streaming Parser (${formatUkuran(file.size)}): ${file.name}...`, "success");
+            updateProgressStatus(`Membaca struktur indeks ${file.name} (${formatUkuran(file.size)})...`, 2);
+
+            let zipEntries = [];
+            let fallbackJsZip = null;
+
+            if (useNativeStream) {
+                zipEntries = await bacaZipCentralDirectory(file);
+            } else if (typeof JSZip !== 'undefined') {
+                fallbackJsZip = await JSZip.loadAsync(file);
+                fallbackJsZip.forEach((relPath, zObj) => {
+                    zipEntries.push({
+                        name: relPath,
+                        uncompressedSize: (zObj._data && zObj._data.uncompressedSize) || 0,
+                        _jsZipObj: zObj
+                    });
+                });
+            } else {
+                throw new Error("Browser tidak mendukung DecompressionStream maupun JSZip.");
+            }
+
+            const sharedStringsTable = new PackedStringTable();
+
+            // 1. Stream baca xl/sharedStrings.xml ke PackedStringTable (hemat RAM luar biasa!)
+            const ssEntry = zipEntries.find(e => /^xl\/sharedStrings\.xml$/i.test(e.name));
+            if (ssEntry) {
+                updateProgressStatus(`Memuat kamus teks Excel (sharedStrings.xml)...`, 5);
+                const decoder = new TextDecoder('utf-8');
+                let buffer = '';
+                let totalBytesRead = 0;
+                const uncompSize = ssEntry.uncompressedSize || Math.max(file.size, 1);
+
+                const prosesChunkSs = (chunk) => {
+                    totalBytesRead += chunk.byteLength;
+                    buffer += decoder.decode(chunk, { stream: true });
+
+                    let searchPos = 0;
+                    while (true) {
+                        const siStart = buffer.indexOf('<si', searchPos);
+                        if (siStart === -1) break;
+                        const siClose = buffer.indexOf('</si>', siStart);
+                        if (siClose === -1) break;
+
+                        const tagEnd = buffer.indexOf('>', siStart);
+                        if (tagEnd !== -1 && tagEnd < siClose) {
+                            const inner = buffer.slice(tagEnd + 1, siClose);
+                            sharedStringsTable.push(ekstrakTeksDariSiXml(inner));
+                        }
+                        searchPos = siClose + 5;
+                    }
+
+                    if (searchPos > 0) {
+                        buffer = buffer.slice(searchPos);
+                    }
+                };
+
+                if (useNativeStream) {
+                    const stream = await bukaStreamEntryZip(file, ssEntry);
+                    const reader = stream.getReader();
+                    while (true) {
+                        if (ekstraksiMassalDihentikan) {
+                            try { await reader.cancel(); } catch (e) {}
+                            break;
+                        }
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        prosesChunkSs(value);
+                        if (sharedStringsTable.count % 40000 === 0 && sharedStringsTable.count > 0) {
+                            const ssPct = Math.min(20, 5 + Math.round((totalBytesRead / uncompSize) * 15));
+                            updateProgressStatus(`Memuat kamus teks: ${sharedStringsTable.count.toLocaleString('id-ID')} entri (${formatUkuran(totalBytesRead)})...`, ssPct);
+                            await new Promise(r => setTimeout(r, 0));
+                        }
+                    }
+                } else {
+                    await new Promise((resolve, reject) => {
+                        const zStream = ssEntry._jsZipObj.internalStream('uint8array');
+                        zStream
+                            .on('data', (chunk) => prosesChunkSs(chunk))
+                            .on('end', () => resolve())
+                            .on('error', reject)
+                            .resume();
+                    });
+                }
+
+                buffer += decoder.decode();
+                buffer = '';
+                log(`📚 Kamus teks dimuat hemat RAM: ${sharedStringsTable.count.toLocaleString('id-ID')} entri (${formatUkuran(sharedStringsTable.byteLen)}).`, "info");
+            }
+
+            // 2. Temukan seluruh sheet XML dan proses secara streaming per baris
+            const sheetEntries = zipEntries
+                .filter(e => /^xl\/worksheets\/sheet\d+\.xml$/i.test(e.name))
+                .sort((a, b) => {
+                    const na = parseInt((a.name.match(/(\d+)/) || [0, 0])[1], 10);
+                    const nb = parseInt((b.name.match(/(\d+)/) || [0, 0])[1], 10);
+                    return na - nb;
+                });
+
+            if (sheetEntries.length === 0) {
+                sharedStringsTable.clear();
+                throw new Error("Tidak ditemukan worksheet XML valid di dalam file Excel ini.");
+            }
+
+            let totalBarisValidFile = 0;
+
+            for (let sIdx = 0; sIdx < sheetEntries.length; sIdx++) {
+                if (ekstraksiMassalDihentikan) break;
+                const sheetEntry = sheetEntries[sIdx];
+                const sheetLabel = `Sheet ${sIdx + 1}/${sheetEntries.length}`;
+
+                const decoder = new TextDecoder('utf-8');
+                let buffer = '';
+                let bytesRead = 0;
+                const uncompSize = sheetEntry.uncompressedSize || Math.max(file.size * 4, 1);
+
+                let headerDetected = false;
+                const sampleRows = [];
+                let colConfig = null;
+                let pendingBatch = [];
+                let rowCounter = 0;
+
+                const prosesSatuRowArray = (rowArr) => {
+                    if (!headerDetected) {
+                        sampleRows.push(rowArr);
+                        if (sampleRows.length >= 25) {
+                            colConfig = buatPemetaKolomDariSampel(sampleRows);
+                            headerDetected = true;
+
+                            const activeMappingDesc = [];
+                            for (let c = 0; c < colConfig.maxCols; c++) {
+                                const role = colConfig.finalColMap[c];
+                                const hLabel = colConfig.rawHeaders[c] ? ` "${colConfig.rawHeaders[c]}"` : '';
+                                if (role && role !== '__IGNORE__') {
+                                    activeMappingDesc.push(`Kolom ${c + 1}${hLabel}→${role}`);
+                                }
+                            }
+                            log(`📊 Pemetaan Kolom ${sheetLabel}: [${activeMappingDesc.join(', ')}]`, "info");
+
+                            for (let sr = colConfig.startDataRow; sr < sampleRows.length; sr++) {
+                                const mapped = konversiBarisKeObjekTerpetakan(sampleRows[sr], colConfig.maxCols, colConfig.finalColMap);
+                                if (mapped) {
+                                    pendingBatch.push(mapped);
+                                    totalBarisValidFile++;
+                                }
+                                sampleRows[sr] = null;
+                            }
+                            sampleRows.length = 0;
+                        }
+                    } else {
+                        if (rowArr.length > colConfig.maxCols) {
+                            colConfig.maxCols = rowArr.length;
+                        }
+                        const mapped = konversiBarisKeObjekTerpetakan(rowArr, colConfig.maxCols, colConfig.finalColMap);
+                        if (mapped) {
+                            pendingBatch.push(mapped);
+                            totalBarisValidFile++;
+                        }
+                    }
+                };
+
+                const prosesChunkSheet = (chunk) => {
+                    bytesRead += chunk.byteLength;
+                    buffer += decoder.decode(chunk, { stream: true });
+
+                    let searchPos = 0;
+                    while (true) {
+                        const rStart = buffer.indexOf('<row', searchPos);
+                        if (rStart === -1) break;
+                        const rClose = buffer.indexOf('</row>', rStart);
+                        if (rClose === -1) {
+                            const tagEndSelf = buffer.indexOf('/>', rStart);
+                            const nextOpen = buffer.indexOf('<', rStart + 4);
+                            if (tagEndSelf !== -1 && (nextOpen === -1 || tagEndSelf < nextOpen)) {
+                                searchPos = tagEndSelf + 2;
+                                continue;
+                            }
+                            break;
+                        }
+
+                        const tagEnd = buffer.indexOf('>', rStart);
+                        if (tagEnd !== -1 && tagEnd < rClose) {
+                            const rowInner = buffer.slice(tagEnd + 1, rClose);
+                            const rowArr = parseBarisXmlSheet(rowInner, sharedStringsTable);
+                            prosesSatuRowArray(rowArr);
+                            rowCounter++;
+                        }
+                        searchPos = rClose + 6;
+                    }
+
+                    if (searchPos > 0) {
+                        buffer = buffer.slice(searchPos);
+                    }
+                };
+
+                if (useNativeStream) {
+                    const stream = await bukaStreamEntryZip(file, sheetEntry);
+                    const reader = stream.getReader();
+
+                    while (true) {
+                        while (ekstraksiMassalDijeda && !ekstraksiMassalDihentikan) {
+                            await new Promise(r => setTimeout(r, 250));
+                        }
+                        if (ekstraksiMassalDihentikan) {
+                            try { await reader.cancel(); } catch (e) {}
+                            break;
+                        }
+
+                        const { done, value } = await reader.read();
+                        if (done) break;
+
+                        prosesChunkSheet(value);
+
+                        if (pendingBatch.length >= 4000) {
+                            const batchToSave = pendingBatch;
+                            pendingBatch = [];
+                            await onFlushBatch(batchToSave, totalBarisValidFile);
+
+                            const ratio = Math.min(0.99, bytesRead / uncompSize);
+                            const pct = Math.min(98, 20 + Math.round(ratio * 78));
+                            updateProgressStatus(
+                                `Streaming ${sheetLabel}: ${totalBarisValidFile.toLocaleString('id-ID')} data diekstrak (${pct}%)...`,
+                                pct
+                            );
+                            await new Promise(r => setTimeout(r, 0));
+                        } else if (rowCounter % 3000 === 0 && rowCounter > 0) {
+                            const ratio = Math.min(0.99, bytesRead / uncompSize);
+                            const pct = Math.min(98, 20 + Math.round(ratio * 78));
+                            updateProgressStatus(
+                                `Streaming ${sheetLabel}: ${totalBarisValidFile.toLocaleString('id-ID')} data diekstrak (${pct}%)...`,
+                                pct
+                            );
+                            await new Promise(r => setTimeout(r, 0));
+                        }
+                    }
+                } else {
+                    await new Promise((resolve, reject) => {
+                        const zStream = sheetEntry._jsZipObj.internalStream('uint8array');
+                        zStream
+                            .on('data', (chunk) => {
+                                prosesChunkSheet(chunk);
+                                if (pendingBatch.length >= 4000) {
+                                    zStream.pause();
+                                    const batchToSave = pendingBatch;
+                                    pendingBatch = [];
+                                    onFlushBatch(batchToSave, totalBarisValidFile).then(() => {
+                                        zStream.resume();
+                                    }).catch(reject);
+                                }
+                            })
+                            .on('end', () => resolve())
+                            .on('error', reject)
+                            .resume();
+                    });
+                }
+
+                buffer += decoder.decode();
+                if (!headerDetected && sampleRows.length > 0) {
+                    colConfig = buatPemetaKolomDariSampel(sampleRows);
+                    headerDetected = true;
+                    for (let sr = colConfig.startDataRow; sr < sampleRows.length; sr++) {
+                        const mapped = konversiBarisKeObjekTerpetakan(sampleRows[sr], colConfig.maxCols, colConfig.finalColMap);
+                        if (mapped) {
+                            pendingBatch.push(mapped);
+                            totalBarisValidFile++;
+                        }
+                    }
+                    sampleRows.length = 0;
+                }
+                if (pendingBatch.length > 0) {
+                    const sisa = pendingBatch;
+                    pendingBatch = [];
+                    await onFlushBatch(sisa, totalBarisValidFile);
+                }
+            }
+
+            sharedStringsTable.clear();
+            fallbackJsZip = null;
+            return totalBarisValidFile;
+        }
+
+        // STREAMING CSV READER (ANTI-CRASH RAM UNTUK CSV BESAR > 8 MB)
+        function parseSatuBarisCsv(line, delimiter) {
+            const out = [];
+            let cur = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        cur += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (ch === delimiter && !inQuotes) {
+                    out.push(cur.trim());
+                    cur = '';
+                } else {
+                    cur += ch;
+                }
+            }
+            out.push(cur.trim());
+            return out;
+        }
+
+        async function bacaCsvStreamingBesar(file, onFlushBatch) {
+            log(`🚀 Mengaktifkan Mode Streaming CSV Hemat RAM (${formatUkuran(file.size)}): ${file.name}...`, "success");
+            const reader = file.stream().getReader();
+            const decoder = new TextDecoder('utf-8');
+            let textBuf = '';
+            let bytesRead = 0;
+            let delimiter = ',';
+            let headerDetected = false;
+            const sampleRows = [];
+            let colConfig = null;
+            let pendingBatch = [];
+            let totalBarisValidFile = 0;
+
+            const prosesLine = (rawLine) => {
+                const line = rawLine.replace(/\r$/, '');
+                if (!line.trim()) return;
+                if (!headerDetected && sampleRows.length === 0) {
+                    const semiCount = (line.match(/;/g) || []).length;
+                    const commaCount = (line.match(/,/g) || []).length;
+                    const tabCount = (line.match(/\t/g) || []).length;
+                    if (tabCount > commaCount && tabCount > semiCount) delimiter = '\t';
+                    else if (semiCount > commaCount) delimiter = ';';
+                }
+                const rowArr = parseSatuBarisCsv(line, delimiter);
+                if (!headerDetected) {
+                    sampleRows.push(rowArr);
+                    if (sampleRows.length >= 25) {
+                        colConfig = buatPemetaKolomDariSampel(sampleRows);
+                        headerDetected = true;
+                        for (let sr = colConfig.startDataRow; sr < sampleRows.length; sr++) {
+                            const mapped = konversiBarisKeObjekTerpetakan(sampleRows[sr], colConfig.maxCols, colConfig.finalColMap);
+                            if (mapped) {
+                                pendingBatch.push(mapped);
+                                totalBarisValidFile++;
+                            }
+                        }
+                        sampleRows.length = 0;
+                    }
+                } else {
+                    if (rowArr.length > colConfig.maxCols) colConfig.maxCols = rowArr.length;
+                    const mapped = konversiBarisKeObjekTerpetakan(rowArr, colConfig.maxCols, colConfig.finalColMap);
+                    if (mapped) {
+                        pendingBatch.push(mapped);
+                        totalBarisValidFile++;
+                    }
+                }
+            };
+
+            while (true) {
+                while (ekstraksiMassalDijeda && !ekstraksiMassalDihentikan) {
+                    await new Promise(r => setTimeout(r, 250));
+                }
+                if (ekstraksiMassalDihentikan) {
+                    try { await reader.cancel(); } catch (e) {}
+                    break;
+                }
+
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                bytesRead += value.byteLength;
+                textBuf += decoder.decode(value, { stream: true });
+
+                let nlIdx;
+                let startPos = 0;
+                while ((nlIdx = textBuf.indexOf('\n', startPos)) !== -1) {
+                    prosesLine(textBuf.slice(startPos, nlIdx));
+                    startPos = nlIdx + 1;
+                }
+                if (startPos > 0) textBuf = textBuf.slice(startPos);
+
+                if (pendingBatch.length >= 4000) {
+                    const batchToSave = pendingBatch;
+                    pendingBatch = [];
+                    await onFlushBatch(batchToSave, totalBarisValidFile);
+                    const pct = Math.min(99, Math.round((bytesRead / file.size) * 100));
+                    updateProgressStatus(`Streaming CSV: ${totalBarisValidFile.toLocaleString('id-ID')} baris (${formatUkuran(bytesRead)} / ${formatUkuran(file.size)})`, pct);
+                    await new Promise(r => setTimeout(r, 0));
+                }
+            }
+
+            textBuf += decoder.decode();
+            if (textBuf.trim()) prosesLine(textBuf);
+            if (!headerDetected && sampleRows.length > 0) {
+                colConfig = buatPemetaKolomDariSampel(sampleRows);
+                for (let sr = colConfig.startDataRow; sr < sampleRows.length; sr++) {
+                    const mapped = konversiBarisKeObjekTerpetakan(sampleRows[sr], colConfig.maxCols, colConfig.finalColMap);
+                    if (mapped) {
+                        pendingBatch.push(mapped);
+                        totalBarisValidFile++;
+                    }
+                }
+            }
+            if (pendingBatch.length > 0) {
+                await onFlushBatch(pendingBatch, totalBarisValidFile);
+            }
+            return totalBarisValidFile;
+        }
+
         async function bacaExcelAtauCsv(file) {
             log(`📖 Membaca file (${formatUkuran(file.size)}): ${file.name}...`, "info");
             
@@ -2261,46 +3001,16 @@
             }
 
             hideProgress();
-            tampilkanInfoFile();
-            log(`📂 Pemindaian folder selesai: ${addedCount.toLocaleString('id-ID')} berkas valid ditemukan (Total antrean: ${fileTerpilih.length.toLocaleString('id-ID')} berkas)`, "success");
-        }
-
-        // Penyimpanan Inkremental ke IndexedDB (Tanpa menghapus & menulis ulang jutaan data lama dari nol)
-        async function simpanBatchInkrementalKePenyimpananLokal(batchItems) {
-            if (!batchItems || batchItems.length === 0) return;
-            try {
-                const db = await bukaIndexedDB();
-                const CHUNK_SIZE = 4000;
-                for (let i = 0; i < batchItems.length; i += CHUNK_SIZE) {
-                    const end = Math.min(i + CHUNK_SIZE, batchItems.length);
-                    await new Promise((resolve, reject) => {
-                        const tx = db.transaction(IDB_STORE, 'readwrite');
-                        const store = tx.objectStore(IDB_STORE);
-                        for (let j = i; j < end; j++) {
-                            const item = batchItems[j];
-                            const uid = item._uid || buatUidLokal(item, j);
-                            setMetaNonEnumerable(item, { _uid: uid });
-                            store.put({
-                                _uid: uid,
-                                _fbDocId: item._fbDocId || buatDocIdFirebase(item),
-                                _sourceFile: item._sourceFile || 'DATA TERSIMPAN',
-                                _syncedFirebase: Boolean(item._syncedFirebase),
-                                _importedAt: item._importedAt || Date.now(),
-                                payload: { ...item }
-                            });
-                        }
-                        tx.oncomplete = () => resolve();
-                        tx.onerror = (e) => reject(e.target.error);
-                    });
-                    await new Promise(r => setTimeout(r, 0));
-                }
-            } catch (err) {
-                log(`⚠️ Gagal menyimpan batch inkremental ke memori HP: ${err.message}`, "warn");
+            if (addedCount > 0) {
+                tampilkanInfoFile();
+                log(`📂 Pemindaian folder selesai: ${addedCount.toLocaleString('id-ID')} berkas valid ditambahkan ke antrean.`, "success");
+            } else {
+                showToast("Tidak ditemukan berkas valid di dalam folder tersebut.", "warn");
             }
         }
 
-        // Penggabungan Data Inkremental Berkecepatan Tinggi (O(1) lookup Map persisten untuk jutaan file)
-        async function gabungkanBatchStreaming(batchBaru, persistentMap, jumlahSebelumAwal, totalSemuaAkumulasiBaru) {
+        // Penggabungan Data Inkremental Berkecepatan Tinggi (O(1) lookup & indeks persisten tanpa duplikasi array di RAM)
+        async function gabungkanBatchStreaming(batchBaru, persistentIndexMap, jumlahSebelumAwal, totalSemuaAkumulasiBaru) {
             if (!batchBaru || batchBaru.length === 0) return;
 
             const kunciUnik = (item, fallbackIdx) => {
@@ -2328,7 +3038,8 @@
             for (let i = 0; i < batchBaru.length; i++) {
                 const newItem = batchBaru[i];
                 const k = kunciUnik(newItem, `STREAM_${Date.now()}_${i}`);
-                const existing = persistentMap.get(k);
+                const existingIdx = persistentIndexMap.get(k);
+                const existing = existingIdx !== undefined ? dataGabungan[existingIdx] : null;
                 const normNew = normalisasiData(newItem);
                 setMetaNonEnumerable(normNew, {
                     _uid: (existing && existing._uid) || k,
@@ -2337,16 +3048,21 @@
                     _syncedFirebase: Boolean(newItem._syncedFirebase),
                     _importedAt: newItem._importedAt || Date.now()
                 });
-                persistentMap.set(k, normNew);
+
+                if (existingIdx !== undefined) {
+                    dataGabungan[existingIdx] = normNew;
+                } else {
+                    persistentIndexMap.set(k, dataGabungan.length);
+                    dataGabungan.push(normNew);
+                }
+
                 itemsUntukDisimpanLokal.push(normNew);
                 batchBaru[i] = null;
             }
 
             await simpanBatchInkrementalKePenyimpananLokal(itemsUntukDisimpanLokal);
             itemsUntukDisimpanLokal.length = 0;
-
-            dataGabungan = Array.from(persistentMap.values());
-            dataLama = [...dataGabungan];
+            dataLama = dataGabungan;
 
             const pertambahanBersih = dataGabungan.length - jumlahSebelumAwal;
             document.getElementById('statusDataLama').innerHTML =
@@ -2359,7 +3075,7 @@
             perbaruiStatusTombolSync();
         }
 
-        // PROSES SEMUA FILE BERKAS + STREAMING MICRO-BATCH (SANGGUP HINGGA 5.000.000 FILE) + AUTO-SYNC FIREBASE
+        // PROSES SEMUA FILE BERKAS + STREAMING MICRO-BATCH (SANGGUP FILE RAKSASA 186 MB+ MAUPUN HINGGA 5.000.000 FILE) + AUTO-SYNC FIREBASE
         async function prosesSemuaFile() {
             if (fileTerpilih.length === 0) {
                 showToast("Belum ada berkas yang dipilih!", "warn");
@@ -2370,8 +3086,10 @@
                 return;
             }
 
-            // Jika jumlah file <= 200, jalankan alur standar persis seperti semula
-            if (fileTerpilih.length <= 200) {
+            const adaFileBesar = fileTerpilih.some(f => f && f.size > 8 * 1024 * 1024);
+
+            // Jika jumlah file <= 200 DAN semua file berukuran ringan (< 8 MB), jalankan alur standar cepat
+            if (fileTerpilih.length <= 200 && !adaFileBesar) {
                 log("⚡ Memulai pengolahan berkas & auto-deteksi Merek/APM Indonesia...", "info");
                 updateProgressStatus("Memulai pemrosesan...", 5);
                 
@@ -2432,7 +3150,7 @@
             }
 
             // =====================================================================
-            // MODE STREAMING MASSAL (201 HINGGA 5.000.000 FILE SEKALIGUS)
+            // MODE STREAMING MASSAL (FILE BESAR 8 MB - 1 GB+ ATAU HINGGA 5.000.000 FILE)
             // =====================================================================
             ekstraksiMassalSedangBerjalan = true;
             ekstraksiMassalDijeda = false;
@@ -2448,15 +3166,14 @@
             const jumlahSebelumAwal = dataGabungan.length;
             const startTime = performance.now();
 
-            log(`🚀 MEMULAI EKSTRAKSI MASSAL STREAMING UNTUK ${totalFile.toLocaleString('id-ID')} BERKAS...`, "success");
-            updateProgressStatus(`Menyiapkan peta deduplikasi untuk ${totalFile.toLocaleString('id-ID')} berkas...`, 1);
+            log(`🚀 MEMULAI EKSTRAKSI STREAMING ANTI-CRASH (${totalFile.toLocaleString('id-ID')} berkas)...`, "success");
+            updateProgressStatus(`Menyiapkan indeks memori untuk ${totalFile.toLocaleString('id-ID')} berkas...`, 1);
 
-            // Bangun Map lookup sekali di awal agar penggabungan jutaan file tetap O(1) super cepat
-            const persistentMap = new Map();
+            const persistentIndexMap = new Map();
             for (let i = 0; i < dataGabungan.length; i++) {
                 const oldItem = dataGabungan[i];
                 const k = oldItem._uid || buatUidLokal(oldItem, i);
-                persistentMap.set(k, oldItem);
+                persistentIndexMap.set(k, i);
                 if (i % 25000 === 0 && i > 0) await new Promise(r => setTimeout(r, 0));
             }
 
@@ -2465,15 +3182,13 @@
             let fileSuksesCount = 0;
             let fileGagalCount = 0;
             const FLUSH_FILE_LIMIT = 250;
-            const FLUSH_ROW_LIMIT = 20000;
+            const FLUSH_ROW_LIMIT = 10000;
 
             try {
                 for (let i = 0; i < totalFile; i++) {
-                    // Tangani tombol Jeda (Pause)
                     while (ekstraksiMassalDijeda && !ekstraksiMassalDihentikan) {
                         await new Promise(r => setTimeout(r, 250));
                     }
-                    // Tangani tombol Stop
                     if (ekstraksiMassalDihentikan) {
                         break;
                     }
@@ -2484,25 +3199,56 @@
                     const ext = file.name.split('.').pop().toLowerCase();
 
                     try {
-                        let extractedRows = [];
-                        if (['xlsx', 'xls', 'csv'].includes(ext)) {
-                            extractedRows = await bacaExcelAtauCsv(file);
-                        } else if (ext === 'pdf') {
-                            extractedRows = await bacaPdf(file);
-                        } else if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
-                            extractedRows = await bacaGambarOCR(file);
-                        }
+                        if (file.size > 8 * 1024 * 1024 && ['xlsx', 'xls', 'csv'].includes(ext)) {
+                            const headerBytes = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+                            const isZipXlsx = headerBytes[0] === 0x50 && headerBytes[1] === 0x4B && headerBytes[2] === 0x03 && headerBytes[3] === 0x04;
 
-                        for (let k = 0; k < extractedRows.length; k++) {
-                            setMetaNonEnumerable(extractedRows[k], {
-                                _sourceFile: file.name,
-                                _syncedFirebase: false,
-                                _importedAt: waktuImpor
-                            });
-                            microBatchRows.push(extractedRows[k]);
+                            const flushStreamCallback = async (batchRows) => {
+                                for (let k = 0; k < batchRows.length; k++) {
+                                    setMetaNonEnumerable(batchRows[k], {
+                                        _sourceFile: file.name,
+                                        _syncedFirebase: false,
+                                        _importedAt: waktuImpor
+                                    });
+                                }
+                                totalAkumulasiBarisBaru += batchRows.length;
+                                await gabungkanBatchStreaming(batchRows, persistentIndexMap, jumlahSebelumAwal, totalAkumulasiBarisBaru);
+                            };
+
+                            let jmlBarisBesar = 0;
+                            if (ext === 'csv') {
+                                jmlBarisBesar = await bacaCsvStreamingBesar(file, flushStreamCallback);
+                            } else if (isZipXlsx) {
+                                jmlBarisBesar = await bacaXlsxStreamingBesar(file, flushStreamCallback);
+                            } else {
+                                const extractedRows = await bacaExcelAtauCsv(file);
+                                jmlBarisBesar = extractedRows.length;
+                                await flushStreamCallback(extractedRows);
+                            }
+
+                            fileSuksesCount++;
+                            log(`✅ Selesai streaming file besar ${file.name}: ${jmlBarisBesar.toLocaleString('id-ID')} baris tersimpan permanen!`, "success");
+                        } else {
+                            let extractedRows = [];
+                            if (['xlsx', 'xls', 'csv'].includes(ext)) {
+                                extractedRows = await bacaExcelAtauCsv(file);
+                            } else if (ext === 'pdf') {
+                                extractedRows = await bacaPdf(file);
+                            } else if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+                                extractedRows = await bacaGambarOCR(file);
+                            }
+
+                            for (let k = 0; k < extractedRows.length; k++) {
+                                setMetaNonEnumerable(extractedRows[k], {
+                                    _sourceFile: file.name,
+                                    _syncedFirebase: false,
+                                    _importedAt: waktuImpor
+                                });
+                                microBatchRows.push(extractedRows[k]);
+                            }
+                            totalAkumulasiBarisBaru += extractedRows.length;
+                            fileSuksesCount++;
                         }
-                        totalAkumulasiBarisBaru += extractedRows.length;
-                        fileSuksesCount++;
                     } catch (err) {
                         fileGagalCount++;
                         if (fileGagalCount <= 30) {
@@ -2510,7 +3256,6 @@
                         }
                     }
 
-                    // Bebaskan referensi File handle segera agar Garbage Collector mengosongkan RAM
                     fileTerpilih[i] = null;
 
                     const processedFiles = i + 1;
@@ -2528,35 +3273,41 @@
                         );
                     }
 
-                    // Flush Micro-Batch ke IndexedDB & Auto-Sync Firebase setiap 250 file atau 20.000 baris
                     if (microBatchRows.length >= FLUSH_ROW_LIMIT || processedFiles % FLUSH_FILE_LIMIT === 0 || processedFiles === totalFile) {
                         if (microBatchRows.length > 0) {
-                            await gabungkanBatchStreaming(microBatchRows, persistentMap, jumlahSebelumAwal, totalAkumulasiBarisBaru);
+                            await gabungkanBatchStreaming(microBatchRows, persistentIndexMap, jumlahSebelumAwal, totalAkumulasiBarisBaru);
                             microBatchRows = [];
 
-                            if (autoSyncEnabled && fbDb && fbUser && dataGabungan.some(d => !d._syncedFirebase)) {
+                            if (!adaFileBesar && autoSyncEnabled && fbDb && fbUser && dataGabungan.some(d => !d._syncedFirebase)) {
                                 await syncKeFirebaseCloud(true);
                             }
                         }
                         if (processedFiles % 1000 === 0 || processedFiles === totalFile) {
-                            log(`📦 Checkpoint Massal: ${processedFiles.toLocaleString('id-ID')} / ${totalFile.toLocaleString('id-ID')} file selesai (${dataGabungan.length.toLocaleString('id-ID')} data unik tersimpan).`, "success");
+                            log(`📦 Checkpoint: ${processedFiles.toLocaleString('id-ID')} / ${totalFile.toLocaleString('id-ID')} file selesai (${dataGabungan.length.toLocaleString('id-ID')} data unik tersimpan).`, "success");
                         }
                         await new Promise(r => setTimeout(r, 0));
                     }
                 }
 
-                // Pastikan sisa micro-batch terakhir tersimpan jika dihentikan di tengah jalan
                 if (microBatchRows.length > 0) {
-                    await gabungkanBatchStreaming(microBatchRows, persistentMap, jumlahSebelumAwal, totalAkumulasiBarisBaru);
+                    await gabungkanBatchStreaming(microBatchRows, persistentIndexMap, jumlahSebelumAwal, totalAkumulasiBarisBaru);
                     microBatchRows = [];
                 }
 
-                persistentMap.clear();
+                persistentIndexMap.clear();
                 clearSelectedFiles();
                 perbaruiTampilanHasilDanManager();
 
-                log(`🎉 EKSTRAKSI MASSAL SELESAI! Sukses: ${fileSuksesCount.toLocaleString('id-ID')} file | Gagal: ${fileGagalCount.toLocaleString('id-ID')} file | Total Data Tersimpan: ${dataGabungan.length.toLocaleString('id-ID')}.`, "success");
-                showToast(`Selesai memproses ${fileSuksesCount.toLocaleString('id-ID')} berkas! Total ${dataGabungan.length.toLocaleString('id-ID')} data tersimpan permanen.`, "success", "Ekstraksi Massal Selesai");
+                if (autoSyncEnabled && dataGabungan.some(d => !d._syncedFirebase)) {
+                    if (fbDb && fbUser) {
+                        await syncKeFirebaseCloud(true);
+                    } else {
+                        log("ℹ️ Auto-Sync aktif, menunggu koneksi Firebase (seluruh data sudah aman tersimpan permanen di HP).", "warn");
+                    }
+                }
+
+                log(`🎉 EKSTRAKSI SELESAI! Sukses: ${fileSuksesCount.toLocaleString('id-ID')} file | Gagal: ${fileGagalCount.toLocaleString('id-ID')} file | Total Data Tersimpan: ${dataGabungan.length.toLocaleString('id-ID')}.`, "success");
+                showToast(`Selesai memproses ${fileSuksesCount.toLocaleString('id-ID')} berkas! Total ${dataGabungan.length.toLocaleString('id-ID')} data tersimpan permanen.`, "success", "Ekstraksi Selesai");
             } finally {
                 ekstraksiMassalSedangBerjalan = false;
                 ekstraksiMassalDijeda = false;
@@ -2643,7 +3394,7 @@
             dataBaru.length = 0;
 
             dataGabungan = Array.from(mapData.values());
-            dataLama = [...dataGabungan];
+            dataLama = dataGabungan;
             mapData.clear();
             selectedIndices.clear();
 
@@ -2677,7 +3428,7 @@
         // =========================================================================
         function bukaManagerData() {
             if (dataGabungan.length === 0 && dataLama.length > 0) {
-                dataGabungan = [...dataLama];
+                dataGabungan = dataLama;
             }
             if (dataGabungan.length === 0) {
                 showToast("Belum ada data tersimpan di aplikasi. Silakan impor berkas terlebih dahulu.", "warn");
@@ -3025,7 +3776,7 @@
             });
 
             dataGabungan[editingDataIndex] = updatedObj;
-            dataLama = [...dataGabungan];
+            dataLama = dataGabungan;
             await simpanSatuKePenyimpananLokal(updatedObj, oldUid);
 
             if (fbDb && fbUser && newDocId) {
@@ -3201,7 +3952,7 @@
             }
 
             dataGabungan = dataGabungan.filter((_, idx) => !deleteSet.has(idx));
-            dataLama = [...dataGabungan];
+            dataLama = dataGabungan;
             selectedIndices.clear();
 
             if (dataGabungan.length === 0) {
